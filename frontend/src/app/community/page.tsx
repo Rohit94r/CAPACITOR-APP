@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { communityAPI, authAPI } from '@/lib/api';
+import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 
 interface CommunityPost {
@@ -243,11 +244,27 @@ export default function CommunityPage() {
         }
       }
 
-      await communityAPI.createPost({
-        type: newPost.postType,
-        content: newPost.content,
-        image_url: imageUrl
+      // Get auth token
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const response = await fetch('/api/community/create-post', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          type: newPost.postType,
+          content: newPost.content,
+          image_url: imageUrl
+        })
       });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create post');
+      }
 
       setNewPost({
         title: '',
