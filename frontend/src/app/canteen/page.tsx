@@ -219,7 +219,7 @@ export default function CanteenPage() {
       {/* Canteen Tabs */}
       <div className="p-4">
         <div className="flex gap-2 mb-6">
-          {['Atharva Canteen', 'Bistro Canteen'].map(canteen => (
+          {['Atharva Canteen', 'East Asia Bistro'].map(canteen => (
             <button
               key={canteen}
               onClick={() => setSelectedCanteen(canteen)}
