@@ -24,21 +24,41 @@ interface CartItem extends CanteenItem {
 }
 
 export default function CanteenPage() {
-  const [selectedCanteen, setSelectedCanteen] = useState('Atharva Canteen');
+  const [selectedCanteen, setSelectedCanteen] = useState('');
   const [selectedMeal, setSelectedMeal] = useState('all');
   const [items, setItems] = useState<CanteenItem[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [canteens, setCanteens] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
 
   useEffect(() => {
     loadUser();
-    loadItems();
+    loadCanteens();
+  }, []);
+
+  useEffect(() => {
+    if (selectedCanteen) {
+      loadItems();
+    }
   }, [selectedCanteen, selectedMeal]);
 
   const loadUser = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     setUser(user);
+  };
+
+  const loadCanteens = async () => {
+    const { data } = await supabase
+      .from('canteens')
+      .select('*')
+      .eq('is_active', true)
+      .order('name');
+    
+    if (data && data.length > 0) {
+      setCanteens(data);
+      setSelectedCanteen(data[0].name);
+    }
   };
 
   const loadItems = async () => {
@@ -219,17 +239,20 @@ export default function CanteenPage() {
       {/* Canteen Tabs */}
       <div className="p-4">
         <div className="flex gap-2 mb-6">
-          {['Atharva Canteen', 'East Asia Bistro'].map(canteen => (
+          {canteens.map(canteen => (
             <button
-              key={canteen}
-              onClick={() => setSelectedCanteen(canteen)}
+              key={canteen.id}
+              onClick={() => setSelectedCanteen(canteen.name)}
               className={`flex-1 py-3 px-4 rounded-lg font-semibold ${
-                selectedCanteen === canteen
+                selectedCanteen === canteen.name
                   ? 'bg-red-600 text-white'
                   : 'bg-white text-gray-700 border'
               }`}
             >
-              {canteen}
+              <div>{canteen.name}</div>
+              {canteen.description && (
+                <div className="text-xs opacity-75 mt-1">{canteen.description}</div>
+              )}
             </button>
           ))}
         </div>

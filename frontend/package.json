@@ -10,17 +10,19 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
+    "browserslist": "^4.28.1",
+    "caniuse-lite": "^1.0.30001765",
     "next": "13.4.19",
-    "react": "^18",
-    "react-dom": "^18",
     "nodemailer": "^6.9.7",
-    "razorpay": "^2.9.2"
+    "razorpay": "^2.9.2",
+    "react": "^18",
+    "react-dom": "^18"
   },
   "devDependencies": {
     "@types/node": "^18",
+    "@types/nodemailer": "^6.4.14",
     "@types/react": "^18",
     "@types/react-dom": "^18",
-    "@types/nodemailer": "^6.4.14",
     "autoprefixer": "^10.0.1",
     "eslint": "^8",
     "eslint-config-next": "13.4.19",
