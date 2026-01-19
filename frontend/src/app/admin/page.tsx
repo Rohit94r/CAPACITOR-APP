@@ -66,6 +66,7 @@ export default function AdminDashboard() {
   });
   const [events, setEvents] = useState<any[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<any>(null);
 
   // Rooms state
   const [newRoom, setNewRoom] = useState({
@@ -80,10 +81,11 @@ export default function AdminDashboard() {
     room_type: 'single' as 'single' | 'double' | 'triple' | 'shared',
     furnishing: 'semi-furnished' as 'unfurnished' | 'semi-furnished' | 'fully-furnished',
     available: true,
-    imageFile: null as File | null,
+    imageFiles: [] as File[],
   });
   const [rooms, setRooms] = useState<any[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<any>(null);
 
   // Roommates state
   const [newRoommate, setNewRoommate] = useState({
@@ -373,12 +375,136 @@ export default function AdminDashboard() {
     }
   };
 
+  const editEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      if (newEvent.register_link && !isValidUrl(newEvent.register_link)) {
+        throw new Error('Please enter a valid registration link URL');
+      }
+      
+      let imageUrl = newEvent.image_url;
+      if (newEvent.imageFile) {
+        const formData = new FormData();
+        formData.append('file', newEvent.imageFile);
+        formData.append('bucket', 'event-images');
+        
+        const uploadRes = await fetch('/api/admin/upload-image', {
+          method: 'POST',
+          body: formData,
+        });
+        
+        if (uploadRes.ok) {
+          const uploadData = await uploadRes.json();
+          imageUrl = uploadData.url;
+        }
+      }
+      
+      await eventsAPI.updateEvent(editingEvent.id, {
+        title: newEvent.title,
+        description: newEvent.description,
+        date: newEvent.date,
+        location: newEvent.location,
+        map_link: newEvent.map_link,
+        register_link: newEvent.register_link,
+        image_url: imageUrl,
+      });
+      
+      setMessage('Event updated successfully!');
+      setEditingEvent(null);
+      setNewEvent({ title: '', description: '', date: '', location: '', map_link: '', register_link: '', image_url: '', imageFile: null });
+      loadEvents();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update event');
+    }
+  };
+
+  const startEditEvent = (event: any) => {
+    setEditingEvent(event);
+    setNewEvent({
+      title: event.title || '',
+      description: event.description || '',
+      date: event.date || '',
+      location: event.location || '',
+      map_link: event.map_link || '',
+      register_link: event.register_link || '',
+      image_url: event.image_url || '',
+      imageFile: null,
+    });
+  };
+
+  const cancelEventEdit = () => {
+    setEditingEvent(null);
+    setNewEvent({ title: '', description: '', date: '', location: '', map_link: '', register_link: '', image_url: '', imageFile: null });
+  };
+
+  const deleteEvent = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this event?')) return;
+    try {
+      await eventsAPI.deleteEvent(id);
+      loadEvents();
+    } catch (e) {
+      // ignore
+    }
+  };
+
   const isValidUrl = (url: string) => {
     try {
       new URL(url);
       return true;
     } catch {
       return false;
+    }
+  };
+
+  const editRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      const rentNum = parseFloat(newRoom.rent || '0');
+      const distanceNum = newRoom.distance_km ? parseFloat(newRoom.distance_km) : null;
+      const amenitiesArray = newRoom.amenities.split(',').map(a => a.trim()).filter(a => a);
+
+      let imageUrls: string[] = editingRoom?.images || [];
+      if (newRoom.imageFiles.length > 0) {
+        for (const file of newRoom.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'room-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
+        }
+      }
+
+      await roomsAPI.updateRoom(editingRoom.id, {
+        title: newRoom.title,
+        description: newRoom.description,
+        rent: rentNum,
+        distance_km: distanceNum,
+        amenities: amenitiesArray,
+        contact: newRoom.contact,
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
+        map_link: newRoom.map_link,
+        room_type: newRoom.room_type,
+        furnishing: newRoom.furnishing,
+        available: newRoom.available,
+      });
+      
+      setMessage('Room updated successfully!');
+      setEditingRoom(null);
+      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFiles: [] });
+      loadRooms();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update room');
     }
   };
 
@@ -390,25 +516,24 @@ export default function AdminDashboard() {
       const distanceNum = newRoom.distance_km ? parseFloat(newRoom.distance_km) : null;
       const amenitiesArray = newRoom.amenities.split(',').map(a => a.trim()).filter(a => a);
 
-      // Handle image upload if file exists
-      let imageUrl = newRoom.image_url;
-      if (newRoom.imageFile) {
-        const formData = new FormData();
-        formData.append('file', newRoom.imageFile);
-        formData.append('bucket', 'room-images');
-        
-        const uploadRes = await fetch('/api/admin/upload-image', {
-          method: 'POST',
-          body: formData,
-        });
-        
-        if (!uploadRes.ok) {
-          const uploadErr = await uploadRes.json().catch(() => ({}));
-          throw new Error(uploadErr?.error || 'Failed to upload image');
+      // Handle multiple image uploads
+      let imageUrls: string[] = [];
+      if (newRoom.imageFiles.length > 0) {
+        for (const file of newRoom.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'room-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
         }
-        
-        const uploadData = await uploadRes.json();
-        imageUrl = uploadData.url;
       }
 
       await fetch('/api/admin/add-room', {
@@ -421,7 +546,8 @@ export default function AdminDashboard() {
           distance_km: distanceNum,
           amenities: amenitiesArray,
           contact: newRoom.contact,
-          image_url: imageUrl,
+          image_url: imageUrls[0] || null,
+          images: imageUrls,
           map_link: newRoom.map_link,
           room_type: newRoom.room_type,
           furnishing: newRoom.furnishing,
@@ -430,7 +556,7 @@ export default function AdminDashboard() {
         }),
       });
       setMessage('Room added successfully!');
-      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFile: null });
+      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFiles: [] });
       loadRooms();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add room');
@@ -446,12 +572,49 @@ export default function AdminDashboard() {
     }
   };
 
+  const startEditRoom = (room: any) => {
+    setEditingRoom(room);
+    setNewRoom({
+      title: room.title || '',
+      description: room.description || '',
+      rent: room.rent?.toString() || '',
+      distance_km: room.distance_km?.toString() || '',
+      amenities: Array.isArray(room.amenities) ? room.amenities.join(', ') : (room.amenities || ''),
+      contact: room.contact || '',
+      image_url: room.image_url || '',
+      map_link: room.map_link || '',
+      room_type: room.room_type || 'single',
+      furnishing: room.furnishing || 'semi-furnished',
+      available: room.available !== false,
+      imageFiles: [],
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingRoom(null);
+    setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFiles: [] });
+  };
+
   const deleteRoom = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this room?')) return;
     try {
       await roomsAPI.deleteRoom(id);
       loadRooms();
     } catch (e) {
       // ignore
+    }
+  };
+
+  const removeRoomImage = async (room: any, imageIndex: number) => {
+    try {
+      const updatedImages = room.images?.filter((_: any, idx: number) => idx !== imageIndex) || [];
+      await roomsAPI.updateRoom(room.id, {
+        images: updatedImages,
+        image_url: updatedImages[0] || null,
+      });
+      loadRooms();
+    } catch (e) {
+      console.error('Failed to remove image:', e);
     }
   };
 
@@ -1048,7 +1211,7 @@ export default function AdminDashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Existing Events</h2>
+                  <h2 className="text-lg font-medium text-gray-900">Manage Events</h2>
                 </div>
                 <div className="p-6">
                   {loadingEvents ? (
@@ -1058,10 +1221,28 @@ export default function AdminDashboard() {
                   ) : (
                     <div className="space-y-3">
                       {events.map((ev: any) => (
-                        <div key={ev.id} className="flex items-center justify-between rounded-lg border p-3">
-                          <div>
-                            <div className="font-semibold">{ev.title}</div>
-                            <div className="text-sm text-gray-600">{ev.date} · {ev.location}</div>
+                        <div key={ev.id} className="rounded-lg border p-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex-1">
+                              <div className="font-semibold text-lg">{ev.title}</div>
+                              <div className="text-sm text-gray-600 mb-2">{ev.date} · {ev.location}</div>
+                              {ev.description && <p className="text-sm text-gray-700 mb-2">{ev.description}</p>}
+                              {ev.image_url && <div className="text-xs text-blue-600">📷 Image: Yes</div>}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <button
+                                onClick={() => startEditEvent(ev)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => deleteEvent(ev.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -1071,7 +1252,15 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add New Event</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingEvent ? 'Edit Event' : 'Add New Event'}</h2>
+                  {editingEvent && (
+                    <button
+                      onClick={cancelEventEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6">
                   {message && (
@@ -1079,7 +1268,7 @@ export default function AdminDashboard() {
                       {message}
                     </div>
                   )}
-                  <form onSubmit={addEvent} className="space-y-4">
+                  <form onSubmit={editingEvent ? editEvent : addEvent} className="space-y-4">
                     <input
                       type="text"
                       placeholder="Title"
@@ -1113,6 +1302,12 @@ export default function AdminDashboard() {
                     />
                     <div className="border-t pt-4">
                       <h3 className="font-semibold text-sm text-gray-900 mb-2">Event Image</h3>
+                      {editingEvent && editingEvent.image_url && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Image:</div>
+                          <img src={editingEvent.image_url} alt="Current" className="w-20 h-20 object-cover rounded border" />
+                        </div>
+                      )}
                       <input
                         type="file"
                         accept="image/*"
@@ -1145,7 +1340,7 @@ export default function AdminDashboard() {
                       <p className="text-xs text-gray-600 mt-1">Users will click "Register Now" to open this link</p>
                     </div>
                     <button type="submit" className="w-full bg-primary-600 hover:bg-primary-700 text-white font-semibold px-4 py-2 rounded-lg">
-                      Add Event
+                      {editingEvent ? 'Update Event' : 'Add Event'}
                     </button>
                   </form>
                 </div>
@@ -1204,26 +1399,53 @@ export default function AdminDashboard() {
                   ) : (
                     <div className="space-y-3">
                       {rooms.map((r: any) => (
-                        <div key={r.id} className="flex items-center justify-between rounded-lg border p-3">
-                          <div className="flex-1">
-                            <div className="font-semibold">{r.title}</div>
-                            <div className="text-sm text-gray-600">₹{r.rent}/mo · {r.room_type} · {r.distance_km ? `${r.distance_km}km` : 'N/A'}</div>
-                            {r.image_url && <div className="text-xs text-blue-600">📷 Image: Yes</div>}
+                        <div key={r.id} className="rounded-lg border p-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex-1">
+                              <div className="font-semibold text-lg">{r.title}</div>
+                              <div className="text-sm text-gray-600 mb-2">₹{r.rent}/mo · {r.room_type} · {r.distance_km ? `${r.distance_km}km` : 'N/A'}</div>
+                              {r.description && <p className="text-sm text-gray-700 mb-2">{r.description}</p>}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <button
+                                onClick={() => startEditRoom(r)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => toggleRoomAvailability(r)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${r.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
+                              >
+                                {r.available ? 'Disable' : 'Enable'}
+                              </button>
+                              <button
+                                onClick={() => deleteRoom(r.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => toggleRoomAvailability(r)}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${r.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
-                            >
-                              {r.available ? 'Disable' : 'Enable'}
-                            </button>
-                            <button
-                              onClick={() => deleteRoom(r.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          
+                          {(r.images?.length > 0 || r.image_url) && (
+                            <div className="border-t pt-3">
+                              <div className="text-xs font-medium text-gray-700 mb-2">Photos ({r.images?.length || 1}):</div>
+                              <div className="flex flex-wrap gap-2">
+                                {(r.images || [r.image_url]).filter(Boolean).map((img: string, idx: number) => (
+                                  <div key={idx} className="relative group">
+                                    <img src={img} alt={`Room ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
+                                    <button
+                                      onClick={() => removeRoomImage(r, idx)}
+                                      className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1232,7 +1454,15 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add New Room</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingRoom ? 'Edit Room' : 'Add New Room'}</h2>
+                  {editingRoom && (
+                    <button
+                      onClick={cancelEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6">
                   {message && (
@@ -1240,7 +1470,7 @@ export default function AdminDashboard() {
                       {message}
                     </div>
                   )}
-                  <form onSubmit={addRoom} className="space-y-3">
+                  <form onSubmit={editingRoom ? editRoom : addRoom} className="space-y-3">
                     <input
                       type="text"
                       placeholder="Room Title"
@@ -1315,19 +1545,64 @@ export default function AdminDashboard() {
                       className="w-full border rounded-md px-3 py-2 text-sm"
                     />
                     <div className="border-2 border-dashed rounded-lg p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {editingRoom ? 'Add More Photos' : 'Room Photos (Multiple)'}
+                      </label>
+                      {editingRoom && editingRoom.images?.length > 0 && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
+                          <div className="flex flex-wrap gap-2 mb-3">
+                            {editingRoom.images.map((img: string, idx: number) => (
+                              <div key={idx} className="relative group">
+                                <img src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
+                                <button
+                                  type="button"
+                                  onClick={() => removeRoomImage(editingRoom, idx)}
+                                  className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       <input
                         type="file"
                         accept="image/*"
-                        onChange={(e) => setNewRoom({ ...newRoom, imageFile: e.target.files?.[0] || null })}
+                        multiple
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          setNewRoom({ ...newRoom, imageFiles: files });
+                        }}
                         className="w-full text-sm"
                       />
-                      {newRoom.imageFile && <p className="text-xs text-green-600 mt-1">✓ {newRoom.imageFile.name}</p>}
+                      {newRoom.imageFiles.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {newRoom.imageFiles.map((file, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-xs text-green-600">
+                              <span>✓ {file.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newFiles = newRoom.imageFiles.filter((_, i) => i !== idx);
+                                  setNewRoom({ ...newRoom, imageFiles: newFiles });
+                                }}
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <p className="text-xs text-gray-500">Selected {newRoom.imageFiles.length} photo(s)</p>
+                        </div>
+                      )}
                     </div>
                     <button
                       type="submit"
                       className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
                     >
-                      Add Room
+                      {editingRoom ? 'Update Room' : 'Add Room'}
                     </button>
                   </form>
                 </div>

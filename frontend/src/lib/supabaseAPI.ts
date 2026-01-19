@@ -694,6 +694,30 @@ export const roomsAPI = {
     return { data: { success: true, data } }
   },
 
+  getRoomsByOwner: async () => {
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) throw authError || new Error('Not authenticated')
+
+    const { data, error } = await supabase
+      .from('rooms')
+      .select(`
+        *,
+        profiles(name)
+      `)
+      .eq('owner_id', user.id)
+      .order('created_at', { ascending: false })
+
+    if (error) throw error
+
+    return {
+      data: {
+        success: true,
+        count: data.length,
+        data: data
+      }
+    }
+  },
+
   deleteRoom: async (id: string) => {
     const { error } = await supabase
       .from('rooms')
@@ -702,7 +726,7 @@ export const roomsAPI = {
 
     if (error) throw error
 
-    return { data: { success: true, message: 'Room deleted' } }
+    return { data: { success: true } }
   },
 
   getRoommatePosts: async () => {
@@ -869,6 +893,30 @@ export const eventsAPI = {
     if (error) throw error
 
     return { data: { success: true, data } }
+  },
+
+  updateEvent: async (id: string, eventData: any) => {
+    const { data, error } = await supabase
+      .from('events')
+      .update(eventData)
+      .eq('id', id)
+      .select()
+      .single()
+
+    if (error) throw error
+
+    return { data: { success: true, data } }
+  },
+
+  deleteEvent: async (id: string) => {
+    const { error } = await supabase
+      .from('events')
+      .delete()
+      .eq('id', id)
+
+    if (error) throw error
+
+    return { data: { success: true } }
   }
 }
 

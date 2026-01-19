@@ -312,8 +312,8 @@ export default function PrintingPage() {
                             <svg className="mx-auto h-12 w-12 sm:h-16 sm:w-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
                             </svg>
-                            <h3 className="mt-4 text-base sm:text-lg font-semibold text-gray-900">No printing services available</h3>
-                            <p className="mt-2 text-sm sm:text-base text-gray-500">Online printing services will be available soon.</p>
+                            <h3 className="mt-4 text-base sm:text-lg font-semibold text-gray-900"> Printing Services Available</h3>
+                            <p className="mt-2 text-sm sm:text-base text-gray-500">Online printing services Available.</p>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 md:gap-6">

@@ -32,9 +32,10 @@ interface Roommate {
   available: boolean;
 }
 
-// Room Card Component with Slider
+// Room Card Component with Enhanced Photo Gallery
 function RoomCard({ room }: { room: Room }) {
   const [currentImgIndex, setCurrentImgIndex] = useState(0);
+  const [showGallery, setShowGallery] = useState(false);
   const images = (room.images && room.images.length > 0) ? room.images : (room.image_url ? [room.image_url] : []);
 
   const nextImage = (e: React.MouseEvent) => {
@@ -51,115 +52,202 @@ function RoomCard({ room }: { room: Room }) {
     }
   };
 
+  const openGallery = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (images.length > 0) {
+      setShowGallery(true);
+    }
+  };
+
   // Parse amenities if it's a string (legacy)
   const amenitiesList = Array.isArray(room.amenities)
     ? room.amenities
     : (typeof room.amenities === 'string' ? room.amenities.split(',').map(s => s.trim()) : []);
 
   return (
-    <div className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all duration-300 border border-gray-100 group">
-      <div className="h-56 bg-gradient-to-br from-blue-100 to-blue-200 w-full relative overflow-hidden">
-        {images.length > 0 ? (
-          <img
-            src={images[currentImgIndex]}
-            alt={`${room.title} - View ${currentImgIndex + 1}`}
-            className="w-full h-full object-cover transition-opacity duration-300"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="text-gray-500 font-medium">📷 No Images</span>
+    <>
+      <div className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all duration-300 border border-gray-100 group">
+        <div className="h-56 bg-gradient-to-br from-blue-100 to-blue-200 w-full relative overflow-hidden cursor-pointer" onClick={openGallery}>
+          {images.length > 0 ? (
+            <img
+              src={images[currentImgIndex]}
+              alt={`${room.title} - View ${currentImgIndex + 1}`}
+              className="w-full h-full object-cover transition-opacity duration-300"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <span className="text-gray-500 font-medium">📷 No Images</span>
+            </div>
+          )}
+
+          {/* Photo Gallery Indicator */}
+          {images.length > 1 && (
+            <div className="absolute top-3 left-3 bg-black/60 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
+              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
+              </svg>
+              {images.length}
+            </div>
+          )}
+
+          {/* Slider Controls */}
+          {images.length > 1 && (
+            <>
+              <button
+                onClick={prevImage}
+                className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/30 hover:bg-black/50 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
+              </button>
+              <button
+                onClick={nextImage}
+                className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/30 hover:bg-black/50 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
+              </button>
+              <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded-full">
+                {currentImgIndex + 1} / {images.length}
+              </div>
+            </>
+          )}
+
+          <div className="absolute top-3 right-3">
+            <span className={`px-2 py-1 rounded-lg text-xs font-semibold shadow-sm ${room.available ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
+              {room.available ? 'Available' : 'Taken'}
+            </span>
           </div>
-        )}
-
-        {/* Slider Controls */}
-        {images.length > 1 && (
-          <>
-            <button
-              onClick={prevImage}
-              className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/30 hover:bg-black/50 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
-            </button>
-            <button
-              onClick={nextImage}
-              className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/30 hover:bg-black/50 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-            </button>
-            <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded-full">
-              {currentImgIndex + 1} / {images.length}
-            </div>
-          </>
-        )}
-
-        <div className="absolute top-3 right-3">
-          <span className={`px-2 py-1 rounded-lg text-xs font-semibold shadow-sm ${room.available ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
-            {room.available ? 'Available' : 'Taken'}
-          </span>
-        </div>
-      </div>
-
-      <div className="p-5">
-        <div className="flex justify-between items-start mb-2">
-          <h3 className="text-xl font-bold text-gray-900 pr-2 flex-1">{room.title}</h3>
-          <span className="text-2xl font-bold text-primary-600 flex-shrink-0">
-            ₹{room.rent}<span className="text-sm text-gray-500 font-normal">/mo</span>
-          </span>
         </div>
 
-        <p className="mt-2 text-gray-600 line-clamp-2 mb-4 text-sm">{room.description}</p>
+        <div className="p-5">
+          <div className="flex justify-between items-start mb-2">
+            <h3 className="text-xl font-bold text-gray-900 pr-2 flex-1">{room.title}</h3>
+            <span className="text-2xl font-bold text-primary-600 flex-shrink-0">
+              ₹{room.rent}<span className="text-sm text-gray-500 font-normal">/mo</span>
+            </span>
+          </div>
 
-        <div className="flex flex-wrap gap-y-2 gap-x-4 text-sm text-gray-600 mb-4">
-          {room.distance_km && (
-            <div className="flex items-center" title="Distance from College">
-              <span className="mr-1">🚶</span> {room.distance_km} km
-            </div>
-          )}
-          {room.room_type && (
-            <div className="flex items-center capitalize">
-              <span className="mr-1">🏠</span> {room.room_type}
-            </div>
-          )}
-          {room.furnishing && (
-            <div className="flex items-center capitalize">
-              <span className="mr-1">🪑</span> {room.furnishing}
-            </div>
-          )}
-        </div>
+          <p className="mt-2 text-gray-600 line-clamp-2 mb-4 text-sm">{room.description}</p>
 
-        {amenitiesList.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-4">
-            {amenitiesList.slice(0, 4).map((amenity, idx) => (
-              <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
-                {amenity}
-              </span>
-            ))}
-            {amenitiesList.length > 4 && (
-              <span className="text-xs text-gray-500 self-center">+{amenitiesList.length - 4} more</span>
+          <div className="flex flex-wrap gap-y-2 gap-x-4 text-sm text-gray-600 mb-4">
+            {room.distance_km && (
+              <div className="flex items-center" title="Distance from College">
+                <span className="mr-1">🚶</span> {room.distance_km} km
+              </div>
+            )}
+            {room.room_type && (
+              <div className="flex items-center capitalize">
+                <span className="mr-1">🏠</span> {room.room_type}
+              </div>
+            )}
+            {room.furnishing && (
+              <div className="flex items-center capitalize">
+                <span className="mr-1">🪑</span> {room.furnishing}
+              </div>
             )}
           </div>
-        )}
 
-        <div className="pt-4 border-t border-gray-100 grid grid-cols-2 gap-3">
-          <a
-            href={`tel:${room.contact}`}
-            className="flex items-center justify-center bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-xl font-semibold text-sm transition-colors shadow"
-          >
-            📞 Call Now
-          </a>
-          {room.map_link && (
-            <a
-              href={room.map_link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 rounded-xl font-semibold text-sm transition-colors"
-            >
-              📍 Location
-            </a>
+          {amenitiesList.length > 0 && (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {amenitiesList.slice(0, 4).map((amenity, idx) => (
+                <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
+                  {amenity}
+                </span>
+              ))}
+              {amenitiesList.length > 4 && (
+                <span className="text-xs text-gray-500 self-center">+{amenitiesList.length - 4} more</span>
+              )}
+            </div>
           )}
+
+          <div className="pt-4 border-t border-gray-100 grid grid-cols-2 gap-3">
+            <a
+              href={`tel:${room.contact}`}
+              className="flex items-center justify-center bg-primary-600 hover:bg-primary-700 text-white py-2.5 rounded-xl font-semibold text-sm transition-colors shadow"
+            >
+              📞 Call Now
+            </a>
+            {room.map_link ? (
+              <a
+                href={room.map_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 rounded-xl font-semibold text-sm transition-colors"
+              >
+                📍 Location
+              </a>
+            ) : (
+              <button
+                onClick={openGallery}
+                className="flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 rounded-xl font-semibold text-sm transition-colors"
+                disabled={images.length === 0}
+              >
+                📷 Photos ({images.length})
+              </button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+
+      {/* Photo Gallery Modal */}
+      {showGallery && images.length > 0 && (
+        <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4" onClick={() => setShowGallery(false)}>
+          <div className="relative max-w-4xl max-h-full" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setShowGallery(false)}
+              className="absolute -top-12 right-0 text-white hover:text-gray-300 text-2xl font-bold z-10"
+            >
+              ✕
+            </button>
+            
+            <div className="relative">
+              <img
+                src={images[currentImgIndex]}
+                alt={`${room.title} - Photo ${currentImgIndex + 1}`}
+                className="max-w-full max-h-[80vh] object-contain rounded-lg"
+              />
+              
+              {images.length > 1 && (
+                <>
+                  <button
+                    onClick={prevImage}
+                    className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white p-3 rounded-full"
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <button
+                    onClick={nextImage}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white p-3 rounded-full"
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
+                  </button>
+                  
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/50 text-white px-3 py-1 rounded-full text-sm">
+                    {currentImgIndex + 1} of {images.length}
+                  </div>
+                </>
+              )}
+            </div>
+            
+            {/* Thumbnail strip */}
+            {images.length > 1 && (
+              <div className="flex justify-center mt-4 gap-2 max-w-full overflow-x-auto pb-2">
+                {images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setCurrentImgIndex(idx)}
+                    className={`flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
+                      idx === currentImgIndex ? 'border-white' : 'border-transparent opacity-60 hover:opacity-80'
+                    }`}
+                  >
+                    <img src={img} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
