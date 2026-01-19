@@ -44,6 +44,7 @@ export default function CommunityPage() {
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
   const [filter, setFilter] = useState<'all' | 'discussion' | 'lost' | 'sell'>('all');
+  const [userLikes, setUserLikes] = useState<{ [key: string]: boolean }>({});
 
   const [isVerified, setIsVerified] = useState(false);
   const [checkingVerification, setCheckingVerification] = useState(true);
@@ -185,11 +186,19 @@ export default function CommunityPage() {
   const fetchPosts = async () => {
     try {
       const response = await communityAPI.getPosts();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      
       const transformedPosts = await Promise.all(
         response.data.data.map(async (post: any) => {
           // Fetch likes and comments for each post
-          const communityResponse = await fetch(`/api/community?postId=${post.id}`);
-          const communityData = communityResponse.ok ? await communityResponse.json() : { likes: 0, comments: [] };
+          const communityResponse = await fetch(`/api/community?postId=${post.id}`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+          });
+          const communityData = communityResponse.ok ? await communityResponse.json() : { likes: 0, comments: [], userLiked: false };
+          
+          // Update user likes state
+          setUserLikes(prev => ({ ...prev, [post.id]: communityData.userLiked }));
           
           return {
             _id: post.id,
@@ -281,15 +290,23 @@ export default function CommunityPage() {
 
   const handleLike = async (postId: string) => {
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      
       const response = await fetch('/api/community', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ action: 'like', postId })
       });
       
       if (response.ok) {
         // Fetch updated data for this post
-        const communityResponse = await fetch(`/api/community?postId=${postId}`);
+        const communityResponse = await fetch(`/api/community?postId=${postId}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
         if (communityResponse.ok) {
           const communityData = await communityResponse.json();
           setPosts(posts.map(post =>
@@ -297,6 +314,7 @@ export default function CommunityPage() {
               ? { ...post, likes: Array(communityData.likes || 0).fill('user') }
               : post
           ));
+          setUserLikes(prev => ({ ...prev, [postId]: communityData.userLiked }));
         }
       }
     } catch (error) {
@@ -309,15 +327,23 @@ export default function CommunityPage() {
     if (!commentText) return;
 
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      
       const response = await fetch('/api/community', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ action: 'comment', postId, comment: commentText })
       });
       
       if (response.ok) {
         // Fetch updated comments for this post
-        const communityResponse = await fetch(`/api/community?postId=${postId}`);
+        const communityResponse = await fetch(`/api/community?postId=${postId}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
         if (communityResponse.ok) {
           const communityData = await communityResponse.json();
           setPosts(posts.map(post =>
@@ -567,10 +593,14 @@ export default function CommunityPage() {
                         <button
                           onClick={() => isVerified && handleLike(post._id)}
                           className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                            isVerified ? 'bg-gray-100 hover:bg-gray-200 text-gray-800' : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                            isVerified ? (
+                              userLikes[post._id] 
+                                ? 'bg-red-100 hover:bg-red-200 text-red-800' 
+                                : 'bg-gray-100 hover:bg-gray-200 text-gray-800'
+                            ) : 'bg-gray-200 text-gray-500 cursor-not-allowed'
                           }`}
                         >
-                          ❤️ {post.likes.length}
+                          {userLikes[post._id] ? '❤️' : '🤍'} {post.likes.length}
                         </button>
                       </div>
                       <div className="mt-4">

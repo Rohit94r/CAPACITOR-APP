@@ -9,6 +9,26 @@ const supabase = createClient(
 export async function POST(request: NextRequest) {
   try {
     const { action, postId, comment } = await request.json();
+    
+    // Get user from auth header
+    const authHeader = request.headers.get('authorization');
+    let userId = 'anonymous';
+    let userName = 'Anonymous User';
+    
+    if (authHeader?.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      const { data: { user } } = await supabase.auth.getUser(token);
+      if (user) {
+        userId = user.id;
+        // Get user profile for name
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('name')
+          .eq('id', user.id)
+          .single();
+        userName = profile?.name || user.email || 'User';
+      }
+    }
 
     if (action === 'like') {
       // Toggle like for post
@@ -16,7 +36,7 @@ export async function POST(request: NextRequest) {
         .from('post_likes')
         .select('*')
         .eq('post_id', postId)
-        .eq('user_id', 'anonymous')
+        .eq('user_id', userId)
         .single();
 
       if (existingLike) {
@@ -25,14 +45,14 @@ export async function POST(request: NextRequest) {
           .from('post_likes')
           .delete()
           .eq('post_id', postId)
-          .eq('user_id', 'anonymous');
+          .eq('user_id', userId);
       } else {
         // Add like
         await supabase
           .from('post_likes')
           .insert({
             post_id: postId,
-            user_id: 'anonymous'
+            user_id: userId
           });
       }
 
@@ -45,9 +65,9 @@ export async function POST(request: NextRequest) {
         .from('post_comments')
         .insert({
           post_id: postId,
-          user_id: 'anonymous',
+          user_id: userId,
           comment: comment,
-          user_name: 'Anonymous User'
+          user_name: userName
         })
         .select()
         .single();
@@ -75,11 +95,31 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Post ID required' }, { status: 400 });
     }
 
+    // Get user from auth header to check if they liked the post
+    const authHeader = request.headers.get('authorization');
+    let userId = 'anonymous';
+    
+    if (authHeader?.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      const { data: { user } } = await supabase.auth.getUser(token);
+      if (user) {
+        userId = user.id;
+      }
+    }
+
     // Get likes count
     const { count: likesCount } = await supabase
       .from('post_likes')
       .select('*', { count: 'exact' })
       .eq('post_id', postId);
+
+    // Check if current user liked the post
+    const { data: userLike } = await supabase
+      .from('post_likes')
+      .select('*')
+      .eq('post_id', postId)
+      .eq('user_id', userId)
+      .single();
 
     // Get comments
     const { data: comments } = await supabase
@@ -91,6 +131,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       likes: likesCount || 0,
+      userLiked: !!userLike,
       comments: comments || []
     });
 

@@ -38,6 +38,7 @@ export default function AdminDashboard() {
   const [loadingServices, setLoadingServices] = useState(false);
   const [message, setMessage] = useState('');
   const [bulkImporting, setBulkImporting] = useState(false);
+  const [editingService, setEditingService] = useState<any>(null);
 
   const [newService, setNewService] = useState({
     name: '',
@@ -48,7 +49,7 @@ export default function AdminDashboard() {
     image_url: '',
     map_link: '',
     pricing_details: '',
-    imageFile: null as File | null,
+    imageFiles: [] as File[],
   });
 
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -110,10 +111,11 @@ export default function AdminDashboard() {
     image_url: '',
     pricing_details: '',
     available: true,
-    imageFile: null as File | null,
+    imageFiles: [] as File[],
   });
   const [laundryShops, setLaundryShops] = useState<any[]>([]);
   const [loadingLaundry, setLoadingLaundry] = useState(false);
+  const [editingLaundry, setEditingLaundry] = useState<any>(null);
 
   // Mess state
   const [newMess, setNewMess] = useState({
@@ -123,10 +125,11 @@ export default function AdminDashboard() {
     image_url: '',
     pricing_details: '',
     available: true,
-    imageFile: null as File | null,
+    imageFiles: [] as File[],
   });
   const [messServices, setMessServices] = useState<any[]>([]);
   const [loadingMess, setLoadingMess] = useState(false);
+  const [editingMess, setEditingMess] = useState<any>(null);
 
   // Printing state
   const [newPrinting, setNewPrinting] = useState({
@@ -136,10 +139,11 @@ export default function AdminDashboard() {
     image_url: '',
     pricing_details: '',
     available: true,
-    imageFile: null as File | null,
+    imageFiles: [] as File[],
   });
   const [printingServices, setPrintingServices] = useState<any[]>([]);
   const [loadingPrinting, setLoadingPrinting] = useState(false);
+  const [editingPrinting, setEditingPrinting] = useState<any>(null);
 
   useEffect(() => {
     (async () => {
@@ -204,25 +208,24 @@ export default function AdminDashboard() {
         }
       }
       
-      // Handle image upload if file exists
-      let imageUrl = newService.image_url;
-      if (newService.imageFile) {
-        const formData = new FormData();
-        formData.append('file', newService.imageFile);
-        formData.append('bucket', 'service-images');
-        
-        const uploadRes = await fetch('/api/admin/upload-image', {
-          method: 'POST',
-          body: formData,
-        });
-        
-        if (!uploadRes.ok) {
-          const uploadErr = await uploadRes.json().catch(() => ({}));
-          throw new Error(uploadErr?.error || 'Failed to upload image');
+      // Handle multiple image uploads
+      let imageUrls: string[] = [];
+      if (newService.imageFiles.length > 0) {
+        for (const file of newService.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'service-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
         }
-        
-        const uploadData = await uploadRes.json();
-        imageUrl = uploadData.url;
       }
       
       const res = await fetch('/api/admin/add-service', {
@@ -236,7 +239,8 @@ export default function AdminDashboard() {
           service_type: serviceType,
           available: newService.available,
           owner_id: adminId,
-          image_url: imageUrl,
+          image_url: imageUrls[0] || null,
+          images: imageUrls,
           map_link: newService.map_link,
           pricing_details: pricingDetails,
         }),
@@ -246,11 +250,82 @@ export default function AdminDashboard() {
         throw new Error(j?.error || 'Failed to add service');
       }
       setMessage('Service added successfully!');
-      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFile: null });
+      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
       loadServices();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add service');
     }
+  };
+
+  const editService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      const priceNum = parseFloat(newService.price || '0');
+      
+      let pricingDetails = null;
+      if (newService.pricing_details.trim()) {
+        pricingDetails = JSON.parse(newService.pricing_details);
+      }
+      
+      let imageUrls: string[] = editingService?.images || [];
+      if (newService.imageFiles.length > 0) {
+        for (const file of newService.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'service-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
+        }
+      }
+      
+      await servicesAPI.updateService(editingService.id, {
+        name: newService.name,
+        description: newService.description,
+        price: priceNum,
+        category: newService.category,
+        available: newService.available,
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
+        map_link: newService.map_link,
+        pricing_details: pricingDetails,
+      });
+      
+      setMessage('Service updated successfully!');
+      setEditingService(null);
+      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
+      loadServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update service');
+    }
+  };
+
+  const startEditService = (service: any) => {
+    setEditingService(service);
+    setNewService({
+      name: service.name || '',
+      description: service.description || '',
+      price: service.price?.toString() || '',
+      category: service.category || 'veg',
+      available: service.available !== false,
+      image_url: service.image_url || '',
+      map_link: service.map_link || '',
+      pricing_details: service.pricing_details ? JSON.stringify(service.pricing_details, null, 2) : '',
+      imageFiles: [],
+    });
+  };
+
+  const cancelServiceEdit = () => {
+    setEditingService(null);
+    setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
   };
 
   const toggleServiceAvailability = async (item: ServiceItem) => {
@@ -707,20 +782,22 @@ export default function AdminDashboard() {
         pricingDetails = JSON.parse(newLaundry.pricing_details);
       }
 
-      let imageUrl = newLaundry.image_url;
-      if (newLaundry.imageFile) {
-        const formData = new FormData();
-        formData.append('file', newLaundry.imageFile);
-        formData.append('bucket', 'laundry-images');
-        
-        const uploadRes = await fetch('/api/admin/upload-image', {
-          method: 'POST',
-          body: formData,
-        });
-        
-        if (uploadRes.ok) {
-          const uploadData = await uploadRes.json();
-          imageUrl = uploadData.url;
+      let imageUrls: string[] = [];
+      if (newLaundry.imageFiles.length > 0) {
+        for (const file of newLaundry.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'laundry-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
         }
       }
 
@@ -729,21 +806,98 @@ export default function AdminDashboard() {
         description: newLaundry.description,
         price: parseFloat(newLaundry.price),
         service_type: 'laundry',
-        image_url: imageUrl,
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
         pricing_details: pricingDetails,
       });
 
       setMessage('Laundry shop added successfully!');
-      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFile: null });
+      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
       loadLaundryShops();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add laundry shop');
     }
   };
 
+  const editLaundryShop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      let pricingDetails = null;
+      if (newLaundry.pricing_details.trim()) {
+        pricingDetails = JSON.parse(newLaundry.pricing_details);
+      }
+
+      let imageUrls: string[] = editingLaundry?.images || [];
+      if (newLaundry.imageFiles.length > 0) {
+        for (const file of newLaundry.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'laundry-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
+        }
+      }
+
+      await servicesAPI.updateService(editingLaundry.id, {
+        name: newLaundry.name,
+        description: newLaundry.description,
+        price: parseFloat(newLaundry.price),
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
+        pricing_details: pricingDetails,
+      });
+
+      setMessage('Laundry shop updated successfully!');
+      setEditingLaundry(null);
+      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+      loadLaundryShops();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update laundry shop');
+    }
+  };
+
+  const startEditLaundry = (shop: any) => {
+    setEditingLaundry(shop);
+    setNewLaundry({
+      name: shop.name || '',
+      description: shop.description || '',
+      price: shop.price?.toString() || '',
+      phone: shop.phone || '',
+      address: shop.address || '',
+      image_url: shop.image_url || '',
+      pricing_details: shop.pricing_details ? JSON.stringify(shop.pricing_details, null, 2) : '',
+      available: shop.available !== false,
+      imageFiles: [],
+    });
+  };
+
+  const cancelLaundryEdit = () => {
+    setEditingLaundry(null);
+    setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+  };
+
   const deleteLaundryShop = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this laundry shop?')) return;
     try {
       await servicesAPI.deleteService(id);
+      loadLaundryShops();
+    } catch (e) {
+      // ignore
+    }
+  };
+
+  const toggleLaundryAvailability = async (shop: any) => {
+    try {
+      await servicesAPI.updateService(shop.id, { available: !shop.available });
       loadLaundryShops();
     } catch (e) {
       // ignore
@@ -771,20 +925,22 @@ export default function AdminDashboard() {
         pricingDetails = JSON.parse(newMess.pricing_details);
       }
 
-      let imageUrl = newMess.image_url;
-      if (newMess.imageFile) {
-        const formData = new FormData();
-        formData.append('file', newMess.imageFile);
-        formData.append('bucket', 'mess-images');
-        
-        const uploadRes = await fetch('/api/admin/upload-image', {
-          method: 'POST',
-          body: formData,
-        });
-        
-        if (uploadRes.ok) {
-          const uploadData = await uploadRes.json();
-          imageUrl = uploadData.url;
+      let imageUrls: string[] = [];
+      if (newMess.imageFiles.length > 0) {
+        for (const file of newMess.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'mess-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
         }
       }
 
@@ -793,21 +949,96 @@ export default function AdminDashboard() {
         description: newMess.description,
         price: parseFloat(newMess.price),
         service_type: 'mess',
-        image_url: imageUrl,
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
         pricing_details: pricingDetails,
       });
 
       setMessage('Mess service added successfully!');
-      setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFile: null });
+      setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
       loadMessServices();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add mess service');
     }
   };
 
+  const editMessService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      let pricingDetails = null;
+      if (newMess.pricing_details.trim()) {
+        pricingDetails = JSON.parse(newMess.pricing_details);
+      }
+
+      let imageUrls: string[] = editingMess?.images || [];
+      if (newMess.imageFiles.length > 0) {
+        for (const file of newMess.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'mess-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
+        }
+      }
+
+      await servicesAPI.updateService(editingMess.id, {
+        name: newMess.name,
+        description: newMess.description,
+        price: parseFloat(newMess.price),
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
+        pricing_details: pricingDetails,
+      });
+
+      setMessage('Mess service updated successfully!');
+      setEditingMess(null);
+      setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+      loadMessServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update mess service');
+    }
+  };
+
+  const startEditMess = (service: any) => {
+    setEditingMess(service);
+    setNewMess({
+      name: service.name || '',
+      description: service.description || '',
+      price: service.price?.toString() || '',
+      image_url: service.image_url || '',
+      pricing_details: service.pricing_details ? JSON.stringify(service.pricing_details, null, 2) : '',
+      available: service.available !== false,
+      imageFiles: [],
+    });
+  };
+
+  const cancelMessEdit = () => {
+    setEditingMess(null);
+    setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+  };
+
   const deleteMessService = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this mess service?')) return;
     try {
       await servicesAPI.deleteService(id);
+      loadMessServices();
+    } catch (e) {
+      // ignore
+    }
+  };
+
+  const toggleMessAvailability = async (service: any) => {
+    try {
+      await servicesAPI.updateService(service.id, { available: !service.available });
       loadMessServices();
     } catch (e) {
       // ignore
@@ -835,20 +1066,22 @@ export default function AdminDashboard() {
         pricingDetails = JSON.parse(newPrinting.pricing_details);
       }
 
-      let imageUrl = newPrinting.image_url;
-      if (newPrinting.imageFile) {
-        const formData = new FormData();
-        formData.append('file', newPrinting.imageFile);
-        formData.append('bucket', 'printing-images');
-        
-        const uploadRes = await fetch('/api/admin/upload-image', {
-          method: 'POST',
-          body: formData,
-        });
-        
-        if (uploadRes.ok) {
-          const uploadData = await uploadRes.json();
-          imageUrl = uploadData.url;
+      let imageUrls: string[] = [];
+      if (newPrinting.imageFiles.length > 0) {
+        for (const file of newPrinting.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'printing-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
         }
       }
 
@@ -857,21 +1090,96 @@ export default function AdminDashboard() {
         description: newPrinting.description,
         price: parseFloat(newPrinting.price),
         service_type: 'printing',
-        image_url: imageUrl,
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
         pricing_details: pricingDetails,
       });
 
       setMessage('Printing service added successfully!');
-      setNewPrinting({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFile: null });
+      setNewPrinting({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
       loadPrintingServices();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add printing service');
     }
   };
 
+  const editPrintingService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      let pricingDetails = null;
+      if (newPrinting.pricing_details.trim()) {
+        pricingDetails = JSON.parse(newPrinting.pricing_details);
+      }
+
+      let imageUrls: string[] = editingPrinting?.images || [];
+      if (newPrinting.imageFiles.length > 0) {
+        for (const file of newPrinting.imageFiles) {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('bucket', 'printing-images');
+          
+          const uploadRes = await fetch('/api/admin/upload-image', {
+            method: 'POST',
+            body: formData,
+          });
+          
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            imageUrls.push(uploadData.url);
+          }
+        }
+      }
+
+      await servicesAPI.updateService(editingPrinting.id, {
+        name: newPrinting.name,
+        description: newPrinting.description,
+        price: parseFloat(newPrinting.price),
+        image_url: imageUrls[0] || null,
+        images: imageUrls,
+        pricing_details: pricingDetails,
+      });
+
+      setMessage('Printing service updated successfully!');
+      setEditingPrinting(null);
+      setNewPrinting({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+      loadPrintingServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update printing service');
+    }
+  };
+
+  const startEditPrinting = (service: any) => {
+    setEditingPrinting(service);
+    setNewPrinting({
+      name: service.name || '',
+      description: service.description || '',
+      price: service.price?.toString() || '',
+      image_url: service.image_url || '',
+      pricing_details: service.pricing_details ? JSON.stringify(service.pricing_details, null, 2) : '',
+      available: service.available !== false,
+      imageFiles: [],
+    });
+  };
+
+  const cancelPrintingEdit = () => {
+    setEditingPrinting(null);
+    setNewPrinting({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+  };
+
   const deletePrintingService = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this printing service?')) return;
     try {
       await servicesAPI.deleteService(id);
+      loadPrintingServices();
+    } catch (e) {
+      // ignore
+    }
+  };
+
+  const togglePrintingAvailability = async (service: any) => {
+    try {
+      await servicesAPI.updateService(service.id, { available: !service.available });
       loadPrintingServices();
     } catch (e) {
       // ignore
@@ -1087,25 +1395,47 @@ export default function AdminDashboard() {
                   ) : (
                     <div className="space-y-3">
                       {services.map((s) => (
-                        <div key={s.id} className="flex items-center justify-between rounded-lg border p-3">
-                          <div>
-                            <div className="font-semibold">{s.name}</div>
-                            <div className="text-sm text-gray-600">₹{s.price} · {s.category || 'general'}</div>
+                        <div key={s.id} className="rounded-lg border p-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex-1">
+                              <div className="font-semibold text-lg">{s.name}</div>
+                              <div className="text-sm text-gray-600 mb-2">₹{s.price} · {s.category || 'general'}</div>
+                              {s.description && <p className="text-sm text-gray-700 mb-2">{s.description}</p>}
+                              {(s.images?.length > 0 || s.image_url) && (
+                                <div className="text-xs text-blue-600">📷 Images: {s.images?.length || 1}</div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <button
+                                onClick={() => startEditService(s)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => toggleServiceAvailability(s)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${s.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
+                              >
+                                {s.available ? 'Disable' : 'Enable'}
+                              </button>
+                              <button
+                                onClick={() => deleteService(s.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => toggleServiceAvailability(s)}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${s.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
-                            >
-                              {s.available ? 'Disable' : 'Enable'}
-                            </button>
-                            <button
-                              onClick={() => deleteService(s.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {(s.images?.length > 0 || s.image_url) && (
+                            <div className="border-t pt-3">
+                              <div className="text-xs font-medium text-gray-700 mb-2">Photos:</div>
+                              <div className="flex flex-wrap gap-2">
+                                {(s.images || [s.image_url]).filter(Boolean).map((img: string, idx: number) => (
+                                  <img key={idx} src={img} alt={`Service ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1114,15 +1444,23 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add New Service</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingService ? 'Edit Service' : 'Add New Service'}</h2>
+                  {editingService && (
+                    <button
+                      onClick={cancelServiceEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6">
                   {message && (
-                    <div className={`mb-4 p-3 rounded-md ${message.includes('added') || message.includes('Service added') ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                    <div className={`mb-4 p-3 rounded-md ${message.includes('added') || message.includes('Service added') || message.includes('updated') ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
                       {message}
                     </div>
                   )}
-                  <form onSubmit={addService} className="space-y-4">
+                  <form onSubmit={editingService ? editService : addService} className="space-y-4">
                     <input
                       type="text"
                       placeholder="Name"
@@ -1157,16 +1495,49 @@ export default function AdminDashboard() {
                       <option value="non-veg">Non-Veg</option>
                       <option value="service">Service</option>
                     </select>
-                    <div className="border-t pt-4">
-                      <h3 className="font-semibold text-sm text-gray-900 mb-2">Service Image</h3>
+                    <div className="border-2 border-dashed rounded-lg p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {editingService ? 'Add More Photos' : 'Service Photos (Multiple)'}
+                      </label>
+                      {editingService && editingService.images?.length > 0 && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
+                          <div className="flex flex-wrap gap-2 mb-3">
+                            {editingService.images.map((img: string, idx: number) => (
+                              <img key={idx} src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       <input
                         type="file"
                         accept="image/*"
-                        onChange={(e) => setNewService({ ...newService, imageFile: e.target.files?.[0] || null })}
-                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        multiple
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          setNewService({ ...newService, imageFiles: files });
+                        }}
+                        className="w-full text-sm"
                       />
-                      {newService.imageFile && (
-                        <p className="text-xs text-gray-600 mt-1">Selected: {newService.imageFile.name}</p>
+                      {newService.imageFiles.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {newService.imageFiles.map((file, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-xs text-green-600">
+                              <span>✓ {file.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newFiles = newService.imageFiles.filter((_, i) => i !== idx);
+                                  setNewService({ ...newService, imageFiles: newFiles });
+                                }}
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <p className="text-xs text-gray-500">Selected {newService.imageFiles.length} photo(s)</p>
+                        </div>
                       )}
                     </div>
                     <div>
@@ -1199,7 +1570,7 @@ export default function AdminDashboard() {
                       Available Today
                     </label>
                     <button type="submit" className="w-full bg-primary-600 hover:bg-primary-700 text-white font-semibold px-4 py-2 rounded-lg">
-                      Add Service
+                      {editingService ? 'Update Service' : 'Add Service'}
                     </button>
                   </form>
                 </div>
@@ -1743,20 +2114,46 @@ export default function AdminDashboard() {
                   ) : (
                     <div className="space-y-3">
                       {laundryShops.map((shop: any) => (
-                        <div key={shop.id} className="flex items-center justify-between rounded-lg border p-3">
-                          <div className="flex-1">
-                            <div className="font-semibold">{shop.name}</div>
-                            <div className="text-sm text-gray-600">₹{shop.price} · {shop.description}</div>
-                            {shop.image_url && <div className="text-xs text-blue-600">📷 Image: Yes</div>}
+                        <div key={shop.id} className="rounded-lg border p-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex-1">
+                              <div className="font-semibold text-lg">{shop.name}</div>
+                              <div className="text-sm text-gray-600 mb-2">₹{shop.price} · {shop.description}</div>
+                              {(shop.images?.length > 0 || shop.image_url) && (
+                                <div className="text-xs text-blue-600">📷 Images: {shop.images?.length || 1}</div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <button
+                                onClick={() => startEditLaundry(shop)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => toggleLaundryAvailability(shop)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${shop.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
+                              >
+                                {shop.available ? 'Disable' : 'Enable'}
+                              </button>
+                              <button
+                                onClick={() => deleteLaundryShop(shop.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => deleteLaundryShop(shop.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {(shop.images?.length > 0 || shop.image_url) && (
+                            <div className="border-t pt-3">
+                              <div className="text-xs font-medium text-gray-700 mb-2">Photos:</div>
+                              <div className="flex flex-wrap gap-2">
+                                {(shop.images || [shop.image_url]).filter(Boolean).map((img: string, idx: number) => (
+                                  <img key={idx} src={img} alt={`Shop ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1765,7 +2162,15 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add Laundry Shop</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingLaundry ? 'Edit Laundry Shop' : 'Add Laundry Shop'}</h2>
+                  {editingLaundry && (
+                    <button
+                      onClick={cancelLaundryEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6 max-h-[600px] overflow-y-auto">
                   {message && (
@@ -1773,7 +2178,7 @@ export default function AdminDashboard() {
                       {message}
                     </div>
                   )}
-                  <form onSubmit={addLaundryShop} className="space-y-3">
+                  <form onSubmit={editingLaundry ? editLaundryShop : addLaundryShop} className="space-y-3">
                     <input
                       type="text"
                       placeholder="Shop Name"
@@ -1798,12 +2203,51 @@ export default function AdminDashboard() {
                       required
                       min="0"
                     />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setNewLaundry({ ...newLaundry, imageFile: e.target.files?.[0] || null })}
-                      className="w-full border rounded-md px-3 py-2 text-sm"
-                    />
+                    <div className="border-2 border-dashed rounded-lg p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {editingLaundry ? 'Add More Photos' : 'Shop Photos (Multiple)'}
+                      </label>
+                      {editingLaundry && editingLaundry.images?.length > 0 && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
+                          <div className="flex flex-wrap gap-2 mb-3">
+                            {editingLaundry.images.map((img: string, idx: number) => (
+                              <img key={idx} src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          setNewLaundry({ ...newLaundry, imageFiles: files });
+                        }}
+                        className="w-full text-sm"
+                      />
+                      {newLaundry.imageFiles.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {newLaundry.imageFiles.map((file, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-xs text-green-600">
+                              <span>✓ {file.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newFiles = newLaundry.imageFiles.filter((_, i) => i !== idx);
+                                  setNewLaundry({ ...newLaundry, imageFiles: newFiles });
+                                }}
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <p className="text-xs text-gray-500">Selected {newLaundry.imageFiles.length} photo(s)</p>
+                        </div>
+                      )}
+                    </div>
                     <textarea
                       placeholder='[{"item": "Per KG", "price": 50}, {"item": "Shirt", "price": 20}]'
                       value={newLaundry.pricing_details}
@@ -1815,7 +2259,7 @@ export default function AdminDashboard() {
                       type="submit"
                       className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
                     >
-                      Add Laundry Shop
+                      {editingLaundry ? 'Update Laundry Shop' : 'Add Laundry Shop'}
                     </button>
                   </form>
                 </div>
@@ -1837,19 +2281,46 @@ export default function AdminDashboard() {
                   ) : (
                     <div className="space-y-3">
                       {messServices.map((service: any) => (
-                        <div key={service.id} className="flex items-center justify-between rounded-lg border p-3">
-                          <div className="flex-1">
-                            <div className="font-semibold">{service.name}</div>
-                            <div className="text-sm text-gray-600">₹{service.price} · {service.description}</div>
+                        <div key={service.id} className="rounded-lg border p-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex-1">
+                              <div className="font-semibold text-lg">{service.name}</div>
+                              <div className="text-sm text-gray-600 mb-2">₹{service.price} · {service.description}</div>
+                              {(service.images?.length > 0 || service.image_url) && (
+                                <div className="text-xs text-blue-600">📷 Images: {service.images?.length || 1}</div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <button
+                                onClick={() => startEditMess(service)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => toggleMessAvailability(service)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${service.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
+                              >
+                                {service.available ? 'Disable' : 'Enable'}
+                              </button>
+                              <button
+                                onClick={() => deleteMessService(service.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => deleteMessService(service.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {(service.images?.length > 0 || service.image_url) && (
+                            <div className="border-t pt-3">
+                              <div className="text-xs font-medium text-gray-700 mb-2">Photos:</div>
+                              <div className="flex flex-wrap gap-2">
+                                {(service.images || [service.image_url]).filter(Boolean).map((img: string, idx: number) => (
+                                  <img key={idx} src={img} alt={`Service ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1858,10 +2329,18 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add Mess Service</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingMess ? 'Edit Mess Service' : 'Add Mess Service'}</h2>
+                  {editingMess && (
+                    <button
+                      onClick={cancelMessEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6">
-                  <form onSubmit={addMessService} className="space-y-3">
+                  <form onSubmit={editingMess ? editMessService : addMessService} className="space-y-3">
                     <input
                       type="text"
                       placeholder="Service Name"
@@ -1886,12 +2365,51 @@ export default function AdminDashboard() {
                       required
                       min="0"
                     />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setNewMess({ ...newMess, imageFile: e.target.files?.[0] || null })}
-                      className="w-full border rounded-md px-3 py-2 text-sm"
-                    />
+                    <div className="border-2 border-dashed rounded-lg p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {editingMess ? 'Add More Photos' : 'Service Photos (Multiple)'}
+                      </label>
+                      {editingMess && editingMess.images?.length > 0 && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
+                          <div className="flex flex-wrap gap-2 mb-3">
+                            {editingMess.images.map((img: string, idx: number) => (
+                              <img key={idx} src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          setNewMess({ ...newMess, imageFiles: files });
+                        }}
+                        className="w-full text-sm"
+                      />
+                      {newMess.imageFiles.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {newMess.imageFiles.map((file, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-xs text-green-600">
+                              <span>✓ {file.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newFiles = newMess.imageFiles.filter((_, i) => i !== idx);
+                                  setNewMess({ ...newMess, imageFiles: newFiles });
+                                }}
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <p className="text-xs text-gray-500">Selected {newMess.imageFiles.length} photo(s)</p>
+                        </div>
+                      )}
+                    </div>
                     <textarea
                       placeholder='[{&quot;item&quot;: &quot;Daily Plan&quot;, &quot;price&quot;: 150}, {&quot;item&quot;: &quot;Monthly Plan&quot;, &quot;price&quot;: 3500}]'
                       value={newMess.pricing_details}
@@ -1903,7 +2421,7 @@ export default function AdminDashboard() {
                       type="submit"
                       className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
                     >
-                      Add Mess Service
+                      {editingMess ? 'Update Mess Service' : 'Add Mess Service'}
                     </button>
                   </form>
                 </div>
@@ -1925,19 +2443,46 @@ export default function AdminDashboard() {
                   ) : (
                     <div className="space-y-3">
                       {printingServices.map((service: any) => (
-                        <div key={service.id} className="flex items-center justify-between rounded-lg border p-3">
-                          <div className="flex-1">
-                            <div className="font-semibold">{service.name}</div>
-                            <div className="text-sm text-gray-600">₹{service.price} · {service.description}</div>
+                        <div key={service.id} className="rounded-lg border p-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex-1">
+                              <div className="font-semibold text-lg">{service.name}</div>
+                              <div className="text-sm text-gray-600 mb-2">₹{service.price} · {service.description}</div>
+                              {(service.images?.length > 0 || service.image_url) && (
+                                <div className="text-xs text-blue-600">📷 Images: {service.images?.length || 1}</div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <button
+                                onClick={() => startEditPrinting(service)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => togglePrintingAvailability(service)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${service.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
+                              >
+                                {service.available ? 'Disable' : 'Enable'}
+                              </button>
+                              <button
+                                onClick={() => deletePrintingService(service.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => deletePrintingService(service.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {(service.images?.length > 0 || service.image_url) && (
+                            <div className="border-t pt-3">
+                              <div className="text-xs font-medium text-gray-700 mb-2">Photos:</div>
+                              <div className="flex flex-wrap gap-2">
+                                {(service.images || [service.image_url]).filter(Boolean).map((img: string, idx: number) => (
+                                  <img key={idx} src={img} alt={`Service ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1946,10 +2491,18 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add Printing Service</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingPrinting ? 'Edit Printing Service' : 'Add Printing Service'}</h2>
+                  {editingPrinting && (
+                    <button
+                      onClick={cancelPrintingEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6">
-                  <form onSubmit={addPrintingService} className="space-y-3">
+                  <form onSubmit={editingPrinting ? editPrintingService : addPrintingService} className="space-y-3">
                     <input
                       type="text"
                       placeholder="Service Name"
@@ -1974,12 +2527,51 @@ export default function AdminDashboard() {
                       required
                       min="0"
                     />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setNewPrinting({ ...newPrinting, imageFile: e.target.files?.[0] || null })}
-                      className="w-full border rounded-md px-3 py-2 text-sm"
-                    />
+                    <div className="border-2 border-dashed rounded-lg p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {editingPrinting ? 'Add More Photos' : 'Service Photos (Multiple)'}
+                      </label>
+                      {editingPrinting && editingPrinting.images?.length > 0 && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
+                          <div className="flex flex-wrap gap-2 mb-3">
+                            {editingPrinting.images.map((img: string, idx: number) => (
+                              <img key={idx} src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          setNewPrinting({ ...newPrinting, imageFiles: files });
+                        }}
+                        className="w-full text-sm"
+                      />
+                      {newPrinting.imageFiles.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {newPrinting.imageFiles.map((file, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-xs text-green-600">
+                              <span>✓ {file.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newFiles = newPrinting.imageFiles.filter((_, i) => i !== idx);
+                                  setNewPrinting({ ...newPrinting, imageFiles: newFiles });
+                                }}
+                                className="text-red-500 hover:text-red-700"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <p className="text-xs text-gray-500">Selected {newPrinting.imageFiles.length} photo(s)</p>
+                        </div>
+                      )}
+                    </div>
                     <textarea
                       placeholder='[{"item": "Black & White", "price": 2}, {"item": "Color Print", "price": 10}]'
                       value={newPrinting.pricing_details}
@@ -1991,7 +2583,7 @@ export default function AdminDashboard() {
                       type="submit"
                       className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
                     >
-                      Add Printing Service
+                      {editingPrinting ? 'Update Printing Service' : 'Add Printing Service'}
                     </button>
                   </form>
                 </div>
