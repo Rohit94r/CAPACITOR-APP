@@ -41,6 +41,8 @@ export default function PrintingPage() {
     const [deliveryAddress, setDeliveryAddress] = useState<string>('');
     const [customerName, setCustomerName] = useState<string>('');
     const [customerMobile, setCustomerMobile] = useState<string>('');
+    const [showSuccessModal, setShowSuccessModal] = useState(false);
+    const [orderDetails, setOrderDetails] = useState<any>(null);
 
     useEffect(() => {
         fetchServices();
@@ -149,8 +151,20 @@ export default function PrintingPage() {
       const result = await response.json();
       
       if (result.success) {
-        setMessage(result.message || 'Order placed successfully!');
-        // No need to open mailto - email is sent from backend
+        setOrderDetails({
+          orderId: result.data?.id,
+          customerName,
+          customerMobile,
+          deliveryAddress,
+          totalPrice: price,
+          pageSize,
+          colorMode,
+          sides,
+          pages,
+          copies
+        });
+        setShowSuccessModal(true);
+        setMessage('');
       } else {
         setMessage(result.error || 'Failed to place order');
       }
@@ -375,6 +389,79 @@ export default function PrintingPage() {
                     )}
                 </div>
             </main>
+
+            {/* Success Modal */}
+            {showSuccessModal && orderDetails && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+                    <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl">
+                        <div className="p-8 text-center">
+                            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
+                                </svg>
+                            </div>
+                            <h2 className="text-2xl font-bold text-gray-900 mb-2">Order Placed Successfully!</h2>
+                            <p className="text-gray-600 mb-6">Your printing order has been confirmed and will be processed soon.</p>
+                            
+                            <div className="bg-gray-50 rounded-xl p-4 mb-6 text-left">
+                                <h3 className="font-semibold text-gray-900 mb-3">Order Details:</h3>
+                                <div className="space-y-2 text-sm">
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Order ID:</span>
+                                        <span className="font-medium">#{orderDetails.orderId?.slice(-8) || 'PENDING'}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Customer:</span>
+                                        <span className="font-medium">{orderDetails.customerName}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Mobile:</span>
+                                        <span className="font-medium">{orderDetails.customerMobile}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Pages:</span>
+                                        <span className="font-medium">{orderDetails.pages} × {orderDetails.copies} copies</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Type:</span>
+                                        <span className="font-medium">{orderDetails.pageSize} {orderDetails.colorMode} {orderDetails.sides}</span>
+                                    </div>
+                                    <div className="flex justify-between border-t pt-2">
+                                        <span className="text-gray-600">Total:</span>
+                                        <span className="font-bold text-primary-600">₹{orderDetails.totalPrice}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div className="bg-blue-50 rounded-xl p-4 mb-6">
+                                <p className="text-sm text-blue-800">
+                                    <strong>Delivery Address:</strong><br/>
+                                    {orderDetails.deliveryAddress}
+                                </p>
+                            </div>
+                            
+                            <button
+                                onClick={() => {
+                                    setShowSuccessModal(false);
+                                    setOrderDetails(null);
+                                    // Reset form
+                                    setFile(null);
+                                    setUploadedPath(null);
+                                    setPublicUrl(null);
+                                    setCopies(1);
+                                    setPages(1);
+                                    setCustomerName('');
+                                    setCustomerMobile('');
+                                    setDeliveryAddress('');
+                                }}
+                                className="w-full bg-primary-600 hover:bg-primary-700 text-white py-3 px-6 rounded-xl font-bold text-lg transition-colors"
+                            >
+                                Place Another Order
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
