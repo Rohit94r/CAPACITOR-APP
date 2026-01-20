@@ -9,7 +9,18 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    const { items, totalPrice, notes, fileUrl, pageSize, colorMode, sides, pages, copies } = await request.json();
+    const { items, totalPrice, notes, fileUrl, pageSize, colorMode, sides, pages, copies, deliveryAddress, customerName, customerMobile } = await request.json();
+
+    // Validate required fields
+    if (!deliveryAddress || !deliveryAddress.trim()) {
+      return NextResponse.json({ error: 'Delivery address is required for campus delivery' }, { status: 400 });
+    }
+    if (!customerName || !customerName.trim()) {
+      return NextResponse.json({ error: 'Customer name is required' }, { status: 400 });
+    }
+    if (!customerMobile || !customerMobile.trim()) {
+      return NextResponse.json({ error: 'Mobile number is required' }, { status: 400 });
+    }
 
     // Store order in database
     const { data, error } = await supabase
@@ -43,7 +54,12 @@ A new print job has been placed.
 
 Order ID: ${data.id}
 
-Details:
+Customer Details:
+- Name: ${customerName}
+- Mobile: ${customerMobile}
+- Delivery Address: ${deliveryAddress}
+
+Print Details:
 - Page Size: ${pageSize}
 - Color: ${colorMode}
 - Sides: ${sides}

@@ -206,7 +206,7 @@ export default function EventsPage() {
                         Register Now 🎫
                       </button>
                     ) : (
-                      <span className="text-sm text-gray-500">Registration link pending</span>
+                      <span className="text-sm text-gray-500">Coming Soon...</span>
                     )}
                   </div>
                 </div>

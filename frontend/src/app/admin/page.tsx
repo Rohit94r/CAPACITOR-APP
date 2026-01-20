@@ -80,9 +80,11 @@ export default function AdminDashboard() {
     image_url: '',
     map_link: '',
     room_type: 'single' as 'single' | 'double' | 'triple' | 'shared',
+    property_type: '1RK' as '1RK' | '1BHK' | '2BHK' | '3BHK',
     furnishing: 'semi-furnished' as 'unfurnished' | 'semi-furnished' | 'fully-furnished',
     available: true,
     imageFiles: [] as File[],
+    gender_preference: 'any' as 'male' | 'female' | 'any',
   });
   const [rooms, setRooms] = useState<any[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
@@ -112,6 +114,12 @@ export default function AdminDashboard() {
     pricing_details: '',
     available: true,
     imageFiles: [] as File[],
+    time_morning: false,
+    time_afternoon: false,
+    time_evening: false,
+    start_time: '',
+    end_time: '',
+    location_url: '',
   });
   const [laundryShops, setLaundryShops] = useState<any[]>([]);
   const [loadingLaundry, setLoadingLaundry] = useState(false);
@@ -302,7 +310,7 @@ export default function AdminDashboard() {
       setMessage('Service updated successfully!');
       setEditingService(null);
       setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
-      loadServices();
+      await loadServices(); // Refetch data
     } catch (e: any) {
       setMessage(e?.message || 'Failed to update service');
     }
@@ -488,7 +496,7 @@ export default function AdminDashboard() {
       setMessage('Event updated successfully!');
       setEditingEvent(null);
       setNewEvent({ title: '', description: '', date: '', location: '', map_link: '', register_link: '', image_url: '', imageFile: null });
-      loadEvents();
+      await loadEvents(); // Refetch data
     } catch (e: any) {
       setMessage(e?.message || 'Failed to update event');
     }
@@ -570,14 +578,16 @@ export default function AdminDashboard() {
         images: imageUrls,
         map_link: newRoom.map_link,
         room_type: newRoom.room_type,
+        property_type: newRoom.property_type,
         furnishing: newRoom.furnishing,
         available: newRoom.available,
+        gender_preference: newRoom.gender_preference,
       });
       
       setMessage('Room updated successfully!');
       setEditingRoom(null);
-      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFiles: [] });
-      loadRooms();
+      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', property_type: '1RK', furnishing: 'semi-furnished', available: true, imageFiles: [], gender_preference: 'any' });
+      await loadRooms(); // Refetch data
     } catch (e: any) {
       setMessage(e?.message || 'Failed to update room');
     }
@@ -625,13 +635,15 @@ export default function AdminDashboard() {
           images: imageUrls,
           map_link: newRoom.map_link,
           room_type: newRoom.room_type,
+          property_type: newRoom.property_type,
           furnishing: newRoom.furnishing,
           available: newRoom.available,
+          gender_preference: newRoom.gender_preference,
           owner_id: adminId,
         }),
       });
       setMessage('Room added successfully!');
-      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFiles: [] });
+      setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', property_type: '1RK', furnishing: 'semi-furnished', available: true, imageFiles: [], gender_preference: 'any' });
       loadRooms();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add room');
@@ -659,15 +671,17 @@ export default function AdminDashboard() {
       image_url: room.image_url || '',
       map_link: room.map_link || '',
       room_type: room.room_type || 'single',
+      property_type: room.property_type || '1RK',
       furnishing: room.furnishing || 'semi-furnished',
       available: room.available !== false,
       imageFiles: [],
+      gender_preference: room.gender_preference || 'any',
     });
   };
 
   const cancelEdit = () => {
     setEditingRoom(null);
-    setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', furnishing: 'semi-furnished', available: true, imageFiles: [] });
+    setNewRoom({ title: '', description: '', rent: '', distance_km: '', amenities: '', contact: '', image_url: '', map_link: '', room_type: 'single', property_type: '1RK', furnishing: 'semi-furnished', available: true, imageFiles: [], gender_preference: 'any' });
   };
 
   const deleteRoom = async (id: string) => {
@@ -809,10 +823,18 @@ export default function AdminDashboard() {
         image_url: imageUrls[0] || null,
         images: imageUrls,
         pricing_details: pricingDetails,
+        phone: newLaundry.phone,
+        address: newLaundry.address,
+        location_url: newLaundry.location_url,
+        time_morning: newLaundry.time_morning,
+        time_afternoon: newLaundry.time_afternoon,
+        time_evening: newLaundry.time_evening,
+        start_time: newLaundry.start_time,
+        end_time: newLaundry.end_time,
       });
 
       setMessage('Laundry shop added successfully!');
-      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [], time_morning: false, time_afternoon: false, time_evening: false, start_time: '', end_time: '', location_url: '' });
       loadLaundryShops();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add laundry shop');
@@ -854,12 +876,20 @@ export default function AdminDashboard() {
         image_url: imageUrls[0] || null,
         images: imageUrls,
         pricing_details: pricingDetails,
+        phone: newLaundry.phone,
+        address: newLaundry.address,
+        location_url: newLaundry.location_url,
+        time_morning: newLaundry.time_morning,
+        time_afternoon: newLaundry.time_afternoon,
+        time_evening: newLaundry.time_evening,
+        start_time: newLaundry.start_time,
+        end_time: newLaundry.end_time,
       });
 
       setMessage('Laundry shop updated successfully!');
       setEditingLaundry(null);
-      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
-      loadLaundryShops();
+      setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [], time_morning: false, time_afternoon: false, time_evening: false, start_time: '', end_time: '', location_url: '' });
+      await loadLaundryShops(); // Refetch data
     } catch (e: any) {
       setMessage(e?.message || 'Failed to update laundry shop');
     }
@@ -877,12 +907,18 @@ export default function AdminDashboard() {
       pricing_details: shop.pricing_details ? JSON.stringify(shop.pricing_details, null, 2) : '',
       available: shop.available !== false,
       imageFiles: [],
+      time_morning: shop.time_morning || false,
+      time_afternoon: shop.time_afternoon || false,
+      time_evening: shop.time_evening || false,
+      start_time: shop.start_time || '',
+      end_time: shop.end_time || '',
+      location_url: shop.location_url || '',
     });
   };
 
   const cancelLaundryEdit = () => {
     setEditingLaundry(null);
-    setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+    setNewLaundry({ name: '', description: '', price: '', phone: '', address: '', image_url: '', pricing_details: '', available: true, imageFiles: [], time_morning: false, time_afternoon: false, time_evening: false, start_time: '', end_time: '', location_url: '' });
   };
 
   const deleteLaundryShop = async (id: string) => {
@@ -1774,8 +1810,13 @@ export default function AdminDashboard() {
                           <div className="flex items-start justify-between mb-3">
                             <div className="flex-1">
                               <div className="font-semibold text-lg">{r.title}</div>
-                              <div className="text-sm text-gray-600 mb-2">₹{r.rent}/mo · {r.room_type} · {r.distance_km ? `${r.distance_km}km` : 'N/A'}</div>
+                              <div className="text-sm text-gray-600 mb-2">₹{r.rent}/mo · {r.property_type} · {r.room_type} · {r.distance_km ? `${r.distance_km}km` : 'N/A'}</div>
                               {r.description && <p className="text-sm text-gray-700 mb-2">{r.description}</p>}
+                              {r.gender_preference && r.gender_preference !== 'any' && (
+                                <span className="inline-block px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium mb-2">
+                                  {r.gender_preference} only
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center gap-2 ml-4">
                               <button
@@ -1885,6 +1926,17 @@ export default function AdminDashboard() {
                       <option value="shared">Shared</option>
                     </select>
                     <select
+                      value={newRoom.property_type}
+                      onChange={(e) => setNewRoom({ ...newRoom, property_type: e.target.value as any })}
+                      className="w-full border rounded-md px-3 py-2 text-sm"
+                      required
+                    >
+                      <option value="1RK">1RK</option>
+                      <option value="1BHK">1BHK</option>
+                      <option value="2BHK">2BHK</option>
+                      <option value="3BHK">3BHK</option>
+                    </select>
+                    <select
                       value={newRoom.furnishing}
                       onChange={(e) => setNewRoom({ ...newRoom, furnishing: e.target.value as any })}
                       className="w-full border rounded-md px-3 py-2 text-sm"
@@ -1892,6 +1944,15 @@ export default function AdminDashboard() {
                       <option value="unfurnished">Unfurnished</option>
                       <option value="semi-furnished">Semi-Furnished</option>
                       <option value="fully-furnished">Fully-Furnished</option>
+                    </select>
+                    <select
+                      value={newRoom.gender_preference}
+                      onChange={(e) => setNewRoom({ ...newRoom, gender_preference: e.target.value as any })}
+                      className="w-full border rounded-md px-3 py-2 text-sm"
+                    >
+                      <option value="any">Any Gender</option>
+                      <option value="male">Boys Only</option>
+                      <option value="female">Girls Only</option>
                     </select>
                     <input
                       type="text"
@@ -2045,8 +2106,8 @@ export default function AdminDashboard() {
                       onChange={(e) => setNewRoommate({ ...newRoommate, gender: e.target.value as any })}
                       className="w-full border rounded-md px-3 py-2 text-sm"
                     >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
+                      <option value="male">Boys</option>
+                      <option value="female">Girls</option>
                       <option value="any">Any</option>
                     </select>
                     <input
@@ -2203,6 +2264,79 @@ export default function AdminDashboard() {
                       required
                       min="0"
                     />
+                    <input
+                      type="tel"
+                      placeholder="Mobile Number"
+                      value={newLaundry.phone}
+                      onChange={(e) => setNewLaundry({ ...newLaundry, phone: e.target.value })}
+                      className="w-full border rounded-md px-3 py-2 text-sm"
+                      required
+                      pattern="[0-9]{10}"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Address"
+                      value={newLaundry.address}
+                      onChange={(e) => setNewLaundry({ ...newLaundry, address: e.target.value })}
+                      className="w-full border rounded-md px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="url"
+                      placeholder="Location URL (Google Maps)"
+                      value={newLaundry.location_url}
+                      onChange={(e) => setNewLaundry({ ...newLaundry, location_url: e.target.value })}
+                      className="w-full border rounded-md px-3 py-2 text-sm"
+                    />
+                    
+                    {/* Time Availability */}
+                    <div className="border rounded-md p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Time Availability</label>
+                      <div className="space-y-2">
+                        <label className="flex items-center">
+                          <input
+                            type="checkbox"
+                            checked={newLaundry.time_morning}
+                            onChange={(e) => setNewLaundry({ ...newLaundry, time_morning: e.target.checked })}
+                            className="mr-2"
+                          />
+                          Morning (6 AM - 12 PM)
+                        </label>
+                        <label className="flex items-center">
+                          <input
+                            type="checkbox"
+                            checked={newLaundry.time_afternoon}
+                            onChange={(e) => setNewLaundry({ ...newLaundry, time_afternoon: e.target.checked })}
+                            className="mr-2"
+                          />
+                          Afternoon (12 PM - 6 PM)
+                        </label>
+                        <label className="flex items-center">
+                          <input
+                            type="checkbox"
+                            checked={newLaundry.time_evening}
+                            onChange={(e) => setNewLaundry({ ...newLaundry, time_evening: e.target.checked })}
+                            className="mr-2"
+                          />
+                          Evening (6 PM - 10 PM)
+                        </label>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <input
+                          type="time"
+                          placeholder="Start Time"
+                          value={newLaundry.start_time}
+                          onChange={(e) => setNewLaundry({ ...newLaundry, start_time: e.target.value })}
+                          className="border rounded-md px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="time"
+                          placeholder="End Time"
+                          value={newLaundry.end_time}
+                          onChange={(e) => setNewLaundry({ ...newLaundry, end_time: e.target.value })}
+                          className="border rounded-md px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
                     <div className="border-2 border-dashed rounded-lg p-3">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         {editingLaundry ? 'Add More Photos' : 'Shop Photos (Multiple)'}

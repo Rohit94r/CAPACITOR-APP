@@ -38,6 +38,9 @@ export default function PrintingPage() {
     const [sides, setSides] = useState<'single' | 'double'>('single');
     const [placingOrder, setPlacingOrder] = useState(false);
     const [message, setMessage] = useState<string>('');
+    const [deliveryAddress, setDeliveryAddress] = useState<string>('');
+    const [customerName, setCustomerName] = useState<string>('');
+    const [customerMobile, setCustomerMobile] = useState<string>('');
 
     useEffect(() => {
         fetchServices();
@@ -136,7 +139,10 @@ export default function PrintingPage() {
           colorMode,
           sides,
           pages,
-          copies
+          copies,
+          deliveryAddress,
+          customerName,
+          customerMobile
         })
       });
 
@@ -264,6 +270,40 @@ export default function PrintingPage() {
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md"
                             />
                         </div>
+                        <div className="col-span-1 sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Your Name *</label>
+                            <input
+                                type="text"
+                                value={customerName}
+                                onChange={(e) => setCustomerName(e.target.value)}
+                                placeholder="Enter your full name"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                                required
+                            />
+                        </div>
+                        <div className="col-span-1 sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Mobile Number *</label>
+                            <input
+                                type="tel"
+                                value={customerMobile}
+                                onChange={(e) => setCustomerMobile(e.target.value)}
+                                placeholder="Enter your mobile number"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                                required
+                            />
+                        </div>
+                        <div className="col-span-1 sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Campus Delivery Address *</label>
+                            <input
+                                type="text"
+                                value={deliveryAddress}
+                                onChange={(e) => setDeliveryAddress(e.target.value)}
+                                placeholder="e.g., Hostel Block A, Room 201 or Library Reception"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                                required
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Only campus delivery available</p>
+                        </div>
                     </div>
                     <div className="mt-4 flex items-center justify-between">
                         <div className="text-gray-700">
@@ -280,17 +320,10 @@ export default function PrintingPage() {
                             </button>
                             <button
                                 onClick={payOnline}
-                                disabled={placingOrder || !uploadedPath}
+                                disabled={placingOrder || !uploadedPath || !deliveryAddress.trim() || !customerName.trim() || !customerMobile.trim()}
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-4 rounded-lg font-semibold disabled:opacity-60"
                             >
-                                Pay Online & Order
-                            </button>
-                            <button
-                                onClick={placeOrder}
-                                disabled={placingOrder || !uploadedPath}
-                                className="bg-gray-800 hover:bg-gray-900 text-white py-2 px-4 rounded-lg font-semibold disabled:opacity-60"
-                            >
-                                Confirm Order
+                                {placingOrder ? 'Processing...' : 'Pay & Place Order'}
                             </button>
                         </div>
                     </div>

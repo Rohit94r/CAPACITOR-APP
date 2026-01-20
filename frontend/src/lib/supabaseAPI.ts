@@ -974,7 +974,17 @@ export const servicesAPI = {
         category: serviceData.category,
         service_type: serviceData.service_type,
         available: serviceData.available ?? true,
-        image: serviceData.image,
+        image_url: serviceData.image_url,
+        images: serviceData.images,
+        pricing_details: serviceData.pricing_details,
+        phone: serviceData.phone,
+        address: serviceData.address,
+        location_url: serviceData.location_url,
+        time_morning: serviceData.time_morning,
+        time_afternoon: serviceData.time_afternoon,
+        time_evening: serviceData.time_evening,
+        start_time: serviceData.start_time,
+        end_time: serviceData.end_time,
         owner_id: user.id
       })
       .select()
@@ -999,14 +1009,18 @@ export const servicesAPI = {
   },
 
   deleteService: async (id: string) => {
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) throw new Error('Not authenticated')
+
     const { error } = await supabase
       .from('services')
       .delete()
       .eq('id', id)
+      .eq('owner_id', user.id)
 
     if (error) throw error
 
-    return { data: { success: true, message: 'Service deleted' } }
+    return { data: { success: true } }
   },
 };
 

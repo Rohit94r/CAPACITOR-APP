@@ -39,8 +39,8 @@ export async function POST(request: NextRequest) {
       .eq('id', canteen_id)
       .single();
 
-    // Send WhatsApp notification
-    await sendWhatsAppNotification(order, canteen?.name || 'Unknown', items);
+    // Send SMS notification
+    await sendSMSNotification(order, canteen?.name || 'Unknown', items);
 
     return NextResponse.json({ success: true, order });
   } catch (error: any) {
@@ -48,31 +48,30 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function sendWhatsAppNotification(order: any, canteenName: string, items: any[]) {
+async function sendSMSNotification(order: any, canteenName: string, items: any[]) {
   try {
     const itemsList = items.map(item => `- ${item.name} x${item.quantity} = ₹${item.price * item.quantity}`).join('\n');
     
-    const message = `🍽️ NEW ORDER RECEIVED!
+    const message = `🍽️ NEW ORDER!
 
 Canteen: ${canteenName}
-Order ID: #${order.id.slice(0, 8)}
+Order: #${order.id.slice(0, 8)}
 Time: ${new Date().toLocaleString()}
 
 Items:
 ${itemsList}
 
-Total Amount: ₹${order.total_price}
+Total: ₹${order.total_price}
 Payment: PAID ✅
-Pickup: Immediate
 
-Please prepare the order!`;
+Prepare order now!`;
 
-    // Send via internal WhatsApp API
-    const response = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/whatsapp/send`, {
+    // Send via internal SMS API
+    const response = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/sms/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        phone: '918459262203',
+        phone: '+918459262203', // Canteen owner's phone
         message: message,
         order_id: order.id,
         canteen: canteenName
@@ -80,9 +79,9 @@ Please prepare the order!`;
     });
 
     const result = await response.json();
-    console.log('WhatsApp notification result:', result);
+    console.log('SMS notification result:', result);
     
   } catch (error) {
-    console.error('WhatsApp notification failed:', error);
+    console.error('SMS notification failed:', error);
   }
 }

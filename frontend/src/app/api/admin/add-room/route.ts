@@ -21,8 +21,10 @@ export async function POST(req: NextRequest) {
       images,
       map_link,
       room_type,
+      property_type,
       furnishing,
       available,
+      gender_preference,
       owner_id
     } = body;
 
@@ -46,8 +48,10 @@ export async function POST(req: NextRequest) {
         images: images || [],
         map_link: map_link ?? null,
         room_type: room_type || null,
+        property_type: property_type || '1RK',
         furnishing: furnishing || null,
         available: available !== false,
+        gender_preference: gender_preference || 'any',
         owner_id
       })
       .select()

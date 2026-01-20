@@ -1,12 +1,39 @@
 'use client';
 
-import { useState } from 'react';
-import { servicesAPI } from '@/lib/api';
+import { useState, useEffect } from 'react';
+import { servicesAPI } from '@/lib/supabaseAPI';
+
+// TypeScript interfaces for better type safety
+interface LaundryService {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  available: boolean;
+  service_type: string;
+  owner_id: string;
+  created_at: string;
+}
+
+interface LaundryFormData {
+  name: string;
+  description: string;
+  price: string;
+  category: string;
+  available: boolean;
+  serviceType: string;
+}
 
 export default function LaundryOwnerDashboard() {
   const [activeTab, setActiveTab] = useState('add-service');
+  const [services, setServices] = useState<LaundryService[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [servicesLoading, setServicesLoading] = useState(false);
+  const [editingService, setEditingService] = useState<LaundryService | null>(null);
+  const [message, setMessage] = useState('');
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<LaundryFormData>({
     name: '',
     description: '',
     price: '',
@@ -14,8 +41,37 @@ export default function LaundryOwnerDashboard() {
     available: true,
     serviceType: 'laundry',
   });
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
+
+  // Extract form reset logic to avoid duplication
+  const resetForm = () => {
+    setFormData({
+      name: '',
+      description: '',
+      price: '',
+      category: 'wash',
+      available: true,
+      serviceType: 'laundry',
+    });
+  };
+
+  useEffect(() => {
+    if (activeTab === 'manage-services') {
+      fetchServices();
+    }
+  }, [activeTab]);
+
+  const fetchServices = async () => {
+    setServicesLoading(true);
+    try {
+      const response = await servicesAPI.getServicesByOwnerAndType('laundry');
+      setServices(response.data.data);
+    } catch (error) {
+      setMessage('Failed to load services. Please try again.');
+      setTimeout(() => setMessage(''), 3000);
+    } finally {
+      setServicesLoading(false);
+    }
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
@@ -38,28 +94,78 @@ export default function LaundryOwnerDashboard() {
         price: parseFloat(formData.price),
       };
 
-      const response = await servicesAPI.createService({
-        ...itemData,
-        service_type: 'laundry',
-      });
-      setMessage('Laundry service added successfully!');
+      if (editingService) {
+        await servicesAPI.updateService(editingService.id, {
+          name: itemData.name,
+          description: itemData.description,
+          price: itemData.price,
+          category: itemData.category,
+          available: itemData.available
+        });
+        setMessage('Laundry service updated successfully!');
+        setEditingService(null);
+      } else {
+        await servicesAPI.createService({
+          ...itemData,
+          service_type: 'laundry',
+        });
+        setMessage('Laundry service added successfully!');
+      }
       
-      // Reset form
-      setFormData({
-        name: '',
-        description: '',
-        price: '',
-        category: 'wash',
-        available: true,
-        serviceType: 'laundry',
-      });
+      resetForm();
+      
+      // Refresh services if on manage tab
+      if (activeTab === 'manage-services') {
+        fetchServices();
+      }
     } catch (error: any) {
-      console.error('Error adding laundry service:', error);
-      const errorMessage = error.response?.data?.message || error.message || 'Failed to add laundry service';
+      const errorMessage = error.response?.data?.message || error.message || 'Failed to save laundry service';
       setMessage(errorMessage);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleEdit = (service: LaundryService) => {
+    setEditingService(service);
+    setFormData({
+      name: service.name,
+      description: service.description || '',
+      price: service.price.toString(),
+      category: service.category || 'wash',
+      available: service.available,
+      serviceType: 'laundry',
+    });
+    setActiveTab('add-service');
+  };
+
+  const handleToggleAvailability = async (serviceId: string, currentStatus: boolean) => {
+    try {
+      await servicesAPI.updateService(serviceId, { available: !currentStatus });
+      fetchServices();
+    } catch (error) {
+      setMessage('Failed to update service availability.');
+      setTimeout(() => setMessage(''), 3000);
+    }
+  };
+
+  const handleDelete = async (serviceId: string) => {
+    if (window.confirm('Are you sure you want to delete this service?')) {
+      try {
+        await servicesAPI.deleteService(serviceId);
+        await fetchServices();
+        setMessage('Service deleted successfully!');
+        setTimeout(() => setMessage(''), 3000);
+      } catch (error: any) {
+        setMessage(`Failed to delete service: ${error.message || 'Unknown error'}`);
+        setTimeout(() => setMessage(''), 5000);
+      }
+    }
+  };
+
+  const cancelEdit = () => {
+    setEditingService(null);
+    resetForm();
   };
 
   return (
@@ -115,7 +221,17 @@ export default function LaundryOwnerDashboard() {
           {activeTab === 'add-service' && (
             <div className="bg-white shadow rounded-lg overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-200">
-                <h2 className="text-lg font-medium text-gray-900">Add New Laundry Service</h2>
+                <h2 className="text-lg font-medium text-gray-900">
+                  {editingService ? 'Edit Laundry Service' : 'Add New Laundry Service'}
+                </h2>
+                {editingService && (
+                  <button
+                    onClick={cancelEdit}
+                    className="mt-2 text-sm text-gray-600 hover:text-gray-800"
+                  >
+                    ← Back to Add New Service
+                  </button>
+                )}
               </div>
               <div className="p-6">
                 {message && (
@@ -218,7 +334,7 @@ export default function LaundryOwnerDashboard() {
                       disabled={loading}
                       className="ml-3 inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-primary-500 hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
                     >
-                      {loading ? 'Adding...' : 'Add Laundry Service'}
+                      {loading ? (editingService ? 'Updating...' : 'Adding...') : (editingService ? 'Update Service' : 'Add Laundry Service')}
                     </button>
                   </div>
                 </form>
@@ -233,7 +349,71 @@ export default function LaundryOwnerDashboard() {
                 <h2 className="text-lg font-medium text-gray-900">Manage Laundry Services</h2>
               </div>
               <div className="p-6">
-                <p className="text-gray-500">Manage your laundry services here. (Functionality to be implemented)</p>
+                {message && (
+                  <div className={`mb-4 p-4 rounded-md ${
+                    message.includes('successfully') 
+                      ? 'bg-green-50 text-green-800' 
+                      : 'bg-red-50 text-red-800'
+                  }`}>
+                    {message}
+                  </div>
+                )}
+                {servicesLoading ? (
+                  <div className="text-center py-4">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mx-auto"></div>
+                    <p className="mt-2 text-gray-500">Loading services...</p>
+                  </div>
+                ) : services.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">No laundry services found. Add your first service!</p>
+                ) : (
+                  <div className="grid gap-4">
+                    {services.map((service) => (
+                      <div key={service.id} className="border border-gray-200 rounded-lg p-4">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <h3 className="text-lg font-semibold text-gray-900">{service.name}</h3>
+                            <p className="text-gray-600 mt-1">{service.description}</p>
+                            <div className="mt-2 flex items-center space-x-4 text-sm text-gray-500">
+                              <span>₹{service.price}</span>
+                              <span className="capitalize">{service.category?.replace('-', ' ')}</span>
+                              <span className={`px-2 py-1 rounded-full text-xs ${
+                                service.available 
+                                  ? 'bg-green-100 text-green-800' 
+                                  : 'bg-red-100 text-red-800'
+                              }`}>
+                                {service.available ? 'Available' : 'Disabled'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex space-x-2 ml-4">
+                            <button
+                              onClick={() => handleEdit(service)}
+                              className="px-3 py-1 text-sm bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleToggleAvailability(service.id, service.available)}
+                              className={`px-3 py-1 text-sm rounded ${
+                                service.available
+                                  ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
+                                  : 'bg-green-100 text-green-700 hover:bg-green-200'
+                              }`}
+                            >
+                              {service.available ? 'Disable' : 'Enable'}
+                            </button>
+                            <button
+                              onClick={() => handleDelete(service.id)}
+                              className="px-3 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -38,12 +38,13 @@ export default function CommunityPage() {
   const [newPost, setNewPost] = useState({
     title: '',
     content: '',
-    postType: 'discussion',
+    postType: 'discussion' as 'discussion' | 'lost' | 'sell' | 'project',
     imageFile: null as File | null,
+    isPinned: false,
   });
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
-  const [filter, setFilter] = useState<'all' | 'discussion' | 'lost' | 'sell'>('all');
+  const [filter, setFilter] = useState<'all' | 'discussion' | 'lost' | 'sell' | 'project'>('all');
   const [userLikes, setUserLikes] = useState<{ [key: string]: boolean }>({});
 
   const [isVerified, setIsVerified] = useState(false);
@@ -206,6 +207,7 @@ export default function CommunityPage() {
             content: post.content,
             postType: post.type,
             image_url: post.image_url,
+            is_pinned: post.is_pinned || false,
             author: {
               name: post.profiles?.name || 'Unknown',
               email: 'dummy@example.com',
@@ -221,6 +223,12 @@ export default function CommunityPage() {
           };
         })
       );
+      // Sort posts: pinned first, then by creation date
+      transformedPosts.sort((a, b) => {
+        if (a.is_pinned && !b.is_pinned) return -1;
+        if (!a.is_pinned && b.is_pinned) return 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
       setPosts(transformedPosts);
     } catch (error) {
       console.error('Error fetching posts:', error);
@@ -266,7 +274,8 @@ export default function CommunityPage() {
         body: JSON.stringify({
           type: newPost.postType,
           content: newPost.content,
-          image_url: imageUrl
+          image_url: imageUrl,
+          is_pinned: newPost.isPinned
         })
       });
 
@@ -280,6 +289,7 @@ export default function CommunityPage() {
         content: '',
         postType: 'discussion',
         imageFile: null,
+        isPinned: false,
       });
       setShowCreatePost(false);
       fetchPosts();
@@ -385,22 +395,7 @@ export default function CommunityPage() {
             </p>
           </div>
           
-          <div className="mb-6">
-            <div className="flex flex-wrap gap-3">
-              <a href="/community/discussions" className="px-3 py-2 rounded-lg text-sm font-semibold bg-white border border-gray-200 hover:bg-gray-100">
-                Discussions
-              </a>
-              <a href="/community/lost-and-found" className="px-3 py-2 rounded-lg text-sm font-semibold bg-white border border-gray-200 hover:bg-gray-100">
-                Lost & Found
-              </a>
-              <a href="/community/buy-sell" className="px-3 py-2 rounded-lg text-sm font-semibold bg-white border border-gray-200 hover:bg-gray-100">
-                Buy & Sell
-              </a>
-              <a href="/community/project-friday" className="px-3 py-2 rounded-lg text-sm font-semibold bg-white border border-gray-200 hover:bg-gray-100">
-                Project Friday
-              </a>
-            </div>
-          </div>
+          
 
           {checkingVerification && (
             <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm">
@@ -467,7 +462,7 @@ export default function CommunityPage() {
             <div className="lg:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
-                  {(['all', 'discussion', 'lost', 'sell'] as const).map((tab) => (
+                  {(['all', 'discussion', 'lost', 'sell', 'project'] as const).map((tab) => (
                     <button
                       key={tab}
                       onClick={() => setFilter(tab)}
@@ -475,7 +470,7 @@ export default function CommunityPage() {
                         filter === tab ? 'bg-primary-600 text-white' : 'text-gray-700 hover:bg-gray-100'
                       }`}
                     >
-                      {tab === 'all' ? 'All' : tab === 'discussion' ? 'Discussions' : tab === 'lost' ? 'Lost & Found' : 'Buy & Sell'}
+                      {tab === 'all' ? 'All' : tab === 'discussion' ? 'Discussions' : tab === 'lost' ? 'Lost & Found' : tab === 'sell' ? 'Buy & Sell' : '🚀 Project Friday'}
                     </button>
                   ))}
                 </div>
@@ -506,6 +501,7 @@ export default function CommunityPage() {
                         <option value="discussion">Discussion</option>
                         <option value="lost">Lost & Found</option>
                         <option value="sell">Buy & Sell</option>
+                        <option value="project">🚀 Project Friday</option>
                       </select>
                       <input
                         type="text"
@@ -531,7 +527,19 @@ export default function CommunityPage() {
                       {newPost.imageFile && (
                         <p className="text-xs text-green-600 mt-2">✓ {newPost.imageFile.name}</p>
                       )}
-                      <p className="text-xs text-gray-500 mt-1">Optional: Add an image to your post</p>
+                      <p className="text-xs text-gray-500 mt-1">📷 Add an image to your post</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="pinPost"
+                        checked={newPost.isPinned}
+                        onChange={(e) => setNewPost({ ...newPost, isPinned: e.target.checked })}
+                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      <label htmlFor="pinPost" className="text-sm text-gray-700">
+                        📌 Pin this post (admin only)
+                      </label>
                     </div>
                     <div className="flex justify-end gap-3">
                       <button
@@ -570,9 +578,16 @@ export default function CommunityPage() {
                     <div key={post._id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
                       <div className="flex items-start justify-between">
                         <div>
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-50 text-primary-700 border border-primary-200">
-                            {post.postType === 'discussion' ? 'Discussion' : post.postType === 'lost' ? 'Lost & Found' : 'Buy & Sell'}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-50 text-primary-700 border border-primary-200">
+                              {post.postType === 'discussion' ? 'Discussion' : post.postType === 'lost' ? 'Lost & Found' : post.postType === 'sell' ? 'Buy & Sell' : '🚀 Project Friday'}
+                            </span>
+                            {post.is_pinned && (
+                              <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-medium bg-yellow-100 text-yellow-800 border border-yellow-200">
+                                📌 Pinned
+                              </span>
+                            )}
+                          </div>
                           <h3 className="mt-2 text-lg font-semibold text-gray-900">{post.title}</h3>
                           <p className="mt-1 text-gray-700">{post.content}</p>
                           {post.image_url && (

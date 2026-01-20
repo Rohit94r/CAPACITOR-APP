@@ -14,6 +14,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Amount is required' }, { status: 400 });
     }
 
+    // Check if Razorpay credentials are configured
+    if (!process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET || 
+        process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID.includes('your_') || 
+        process.env.RAZORPAY_KEY_SECRET.includes('your_')) {
+      return NextResponse.json({ 
+        error: 'Razorpay credentials not configured. Please set up your Razorpay keys in environment variables.' 
+      }, { status: 500 });
+    }
+
     const options = {
       amount: Math.round(amount * 100), // Convert to paise
       currency,
@@ -30,6 +39,8 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('Razorpay order creation failed:', error);
-    return NextResponse.json({ error: 'Payment order creation failed' }, { status: 500 });
+    return NextResponse.json({ 
+      error: 'Payment order creation failed. Please check Razorpay configuration.' 
+    }, { status: 500 });
   }
 }
