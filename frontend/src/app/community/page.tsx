@@ -185,6 +185,76 @@ export default function CommunityPage() {
     }
   };
 
+  const handleLike = async (postId: string) => {
+    if (!isVerified) {
+      alert('Please verify your account to like posts');
+      return;
+    }
+
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    
+    if (!token) {
+      alert('Please log in to like posts');
+      return;
+    }
+
+    const isLiked = userLikes[postId];
+    
+    // Optimistic update
+    setUserLikes(prev => ({ ...prev, [postId]: !isLiked }));
+    setPosts(prev => prev.map(post => {
+      if (post._id === postId) {
+        const newLikes = isLiked ? 
+          post.likes.slice(0, -1) : 
+          [...post.likes, 'user'];
+        return { ...post, likes: newLikes };
+      }
+      return post;
+    }));
+
+    try {
+      const response = await fetch('/api/community', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          postId,
+          action: 'like'
+        })
+      });
+
+      if (!response.ok) {
+        // Revert on failure
+        setUserLikes(prev => ({ ...prev, [postId]: isLiked }));
+        setPosts(prev => prev.map(post => {
+          if (post._id === postId) {
+            const revertLikes = isLiked ? 
+              [...post.likes, 'user'] : 
+              post.likes.slice(0, -1);
+            return { ...post, likes: revertLikes };
+          }
+          return post;
+        }));
+      }
+    } catch (error) {
+      console.error('Error liking post:', error);
+      // Revert on error
+      setUserLikes(prev => ({ ...prev, [postId]: isLiked }));
+      setPosts(prev => prev.map(post => {
+        if (post._id === postId) {
+          const revertLikes = isLiked ? 
+            [...post.likes, 'user'] : 
+            post.likes.slice(0, -1);
+          return { ...post, likes: revertLikes };
+        }
+        return post;
+      }));
+    }
+  };
+
   const fetchPosts = async () => {
     try {
       const response = await communityAPI.getPosts();
@@ -193,12 +263,24 @@ export default function CommunityPage() {
       
       const transformedPosts = await Promise.all(
         response.data.data.map(async (post: any) => {
-          const communityResponse = await fetch(`/api/community?postId=${post.id}`, {
-            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-          });
-          const communityData = communityResponse.ok ? await communityResponse.json() : { likes: 0, comments: [], userLiked: false };
+          let likes = 0;
+          let userLiked = false;
           
-          setUserLikes(prev => ({ ...prev, [post.id]: communityData.userLiked }));
+          if (token) {
+            try {
+              const likeRes = await fetch(`/api/community?postId=${post.id}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+              });
+              if (likeRes.ok) {
+                const likeData = await likeRes.json();
+                likes = likeData.likes || 0;
+                userLiked = likeData.userLiked || false;
+                setUserLikes(prev => ({ ...prev, [post.id]: userLiked }));
+              }
+            } catch (e) {
+              console.error('Error fetching likes:', e);
+            }
+          }
           
           return {
             _id: post.id,
@@ -211,17 +293,14 @@ export default function CommunityPage() {
               name: post.profiles?.name || 'Unknown',
               email: 'dummy@example.com',
             },
-            likes: Array(communityData.likes || 0).fill('user'),
-            comments: (communityData.comments || []).map((c: any) => ({
-              user: { name: c.user_name || 'Anonymous' },
-              text: c.comment,
-              createdAt: c.created_at,
-            })),
+            likes: Array(likes).fill('user'),
+            comments: [],
             college: 'Atharva College of Engineering',
             createdAt: post.created_at,
           };
         })
       );
+      
       transformedPosts.sort((a, b) => {
         if (a.is_pinned && !b.is_pinned) return -1;
         if (!a.is_pinned && b.is_pinned) return 1;
@@ -244,6 +323,22 @@ export default function CommunityPage() {
     }
     
     setPostSubmitting(true);
+    
+    // Optimistic update
+    const tempPost = {
+      _id: 'temp-' + Date.now(),
+      title: newPost.content.substring(0, 30) + '...',
+      content: newPost.content,
+      postType: newPost.content.startsWith('🚀 Project Friday:') ? 'project' : newPost.postType,
+      image_url: '',
+      is_pinned: false,
+      author: { name: 'You', email: 'temp@example.com' },
+      likes: [],
+      comments: [],
+      college: 'Atharva College of Engineering',
+      createdAt: new Date().toISOString(),
+    };
+    setPosts(prev => [tempPost, ...prev]);
     
     try {
       let imageUrl = '';
@@ -269,6 +364,7 @@ export default function CommunityPage() {
       
       if (!token) {
         alert('Please log in to create a post');
+        setPosts(prev => prev.filter(p => p._id !== tempPost._id));
         return;
       }
 
@@ -279,142 +375,34 @@ export default function CommunityPage() {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          type: newPost.postType === 'project' ? 'discussion' : newPost.postType,
           content: newPost.postType === 'project' ? `🚀 Project Friday: ${newPost.content}` : newPost.content,
+          type: newPost.postType === 'project' ? 'discussion' : newPost.postType,
           image_url: imageUrl,
           is_pinned: newPost.isPinned
         })
       });
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to create post');
+      if (response.ok) {
+        const result = await response.json();
+        // Replace temp post with real post
+        setPosts(prev => prev.map(p => p._id === tempPost._id ? {
+          ...tempPost,
+          _id: result.data.id,
+          image_url: imageUrl
+        } : p));
+        
+        setNewPost({ title: '', content: '', postType: 'discussion', imageFile: null, isPinned: false });
+        setShowCreatePost(false);
+      } else {
+        setPosts(prev => prev.filter(p => p._id !== tempPost._id));
+        alert('Failed to create post');
       }
-
-      setNewPost({
-        title: '',
-        content: '',
-        postType: 'discussion',
-        imageFile: null,
-        isPinned: false,
-      });
-      setShowCreatePost(false);
-      
-      await fetchPosts();
-      
-      alert('Post created successfully!');
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error creating post:', error);
-      alert(error.message || 'Failed to create post. Please try again.');
+      setPosts(prev => prev.filter(p => p._id !== tempPost._id));
+      alert('Error creating post');
     } finally {
       setPostSubmitting(false);
-    }
-  };
-
-  const handleLike = async (postId: string) => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      
-      const response = await fetch('/api/community', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({ action: 'like', postId })
-      });
-      
-      if (response.ok) {
-        const communityResponse = await fetch(`/api/community?postId=${postId}`, {
-          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-        });
-        if (communityResponse.ok) {
-          const communityData = await communityResponse.json();
-          setPosts(posts.map(post =>
-            post._id === postId
-              ? { ...post, likes: Array(communityData.likes || 0).fill('user') }
-              : post
-          ));
-          setUserLikes(prev => ({ ...prev, [postId]: communityData.userLiked }));
-        }
-      }
-    } catch (error) {
-      console.error('Error liking post:', error);
-    }
-  };
-
-  const handlePinPost = async (postId: string) => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      
-      if (!token) {
-        alert('Please log in to pin posts');
-        return;
-      }
-
-      const response = await fetch('/api/community', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ action: 'pin', postId })
-      });
-      
-      if (response.ok) {
-        alert('Pin');
-        await fetchPosts();
-      } else {
-        alert('Failed to pin post');
-      }
-    } catch (error) {
-      console.error('Error pinning post:', error);
-      alert('Failed to pin post');
-    }
-  };
-
-  const handleAddComment = async (postId: string) => {
-    const commentText = newComments[postId]?.trim();
-    if (!commentText) return;
-
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      
-      const response = await fetch('/api/community', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({ action: 'comment', postId, comment: commentText })
-      });
-      
-      if (response.ok) {
-        const communityResponse = await fetch(`/api/community?postId=${postId}`, {
-          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-        });
-        if (communityResponse.ok) {
-          const communityData = await communityResponse.json();
-          setPosts(posts.map(post =>
-            post._id === postId
-              ? { 
-                  ...post, 
-                  comments: (communityData.comments || []).map((c: any) => ({
-                    user: { name: c.user_name || 'Anonymous' },
-                    text: c.comment,
-                    createdAt: c.created_at,
-                  }))
-                }
-              : post
-          ));
-        }
-        setNewComments({ ...newComments, [postId]: '' });
-      }
-    } catch (error) {
-      console.error('Error adding comment:', error);
     }
   };
 
@@ -456,12 +444,6 @@ export default function CommunityPage() {
                     You can browse community posts. Verify to create posts and manage skills.
                   </p>
                 </div>
-                <button
-                  onClick={() => setShowCreatePost(false)}
-                  className="inline-flex items-center justify-center bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition"
-                >
-                  I'll verify now
-                </button>
               </div>
             </div>
           )}
@@ -543,13 +525,6 @@ export default function CommunityPage() {
                         <option value="sell">Buy & Sell</option>
                         <option value="project">🚀 Project Friday</option>
                       </select>
-                      <input
-                        type="text"
-                        placeholder="Title"
-                        className="flex-1 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                        value={newPost.title}
-                        onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
-                      />
                     </div>
                     <textarea
                       placeholder="Write your post..."
@@ -569,18 +544,6 @@ export default function CommunityPage() {
                         <p className="text-xs text-green-600 mt-2">✓ {newPost.imageFile.name}</p>
                       )}
                       <p className="text-xs text-gray-500 mt-1">📷 Add an image to your post</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        id="pinPost"
-                        checked={newPost.isPinned}
-                        onChange={(e) => setNewPost({ ...newPost, isPinned: e.target.checked })}
-                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                      />
-                      <label htmlFor="pinPost" className="text-sm text-gray-700">
-                        📌 Pin this post (admin only)
-                      </label>
                     </div>
                     <div className="flex justify-end gap-3">
                       <button
@@ -630,8 +593,7 @@ export default function CommunityPage() {
                               </span>
                             )}
                           </div>
-                          <h3 className="mt-2 text-lg font-semibold text-gray-900">{post.title}</h3>
-                          <p className="mt-1 text-gray-700">{post.content}</p>
+                          <p className="mt-2 text-gray-700">{post.content}</p>
                           {post.image_url && (
                             <div className="mt-3">
                               <img 
@@ -659,44 +621,6 @@ export default function CommunityPage() {
                         >
                           {userLikes[post._id] ? '❤️' : '🤍'} {post.likes.length}
                         </button>
-                        <button
-                          onClick={() => isVerified && handlePinPost(post._id)}
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                            isVerified ? 'bg-yellow-100 hover:bg-yellow-200 text-yellow-800' : 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                          }`}
-                        >
-                          📌 Pin
-                        </button>
-                      </div>
-                      <div className="mt-4">
-                        <h4 className="text-sm font-semibold text-gray-900 mb-2">Comments</h4>
-                        <div className="space-y-2">
-                          {post.comments.map((c: any, idx: number) => (
-                            <div key={idx} className="rounded-lg bg-gray-50 px-3 py-2">
-                              <div className="text-sm text-gray-800">{c.text}</div>
-                              <div className="text-xs text-gray-500 mt-1">
-                                {c.user?.name || 'User'} · {new Date(c.createdAt).toLocaleString()}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="mt-3 flex items-center gap-2">
-                          <input
-                            type="text"
-                            placeholder={isVerified ? 'Add a comment...' : 'Verify to comment'}
-                            disabled={!isVerified}
-                            className="flex-1 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:bg-gray-100 disabled:text-gray-500"
-                            value={newComments[post._id] || ''}
-                            onChange={(e) => setNewComments({ ...newComments, [post._id]: e.target.value })}
-                          />
-                          <button
-                            onClick={() => isVerified && handleAddComment(post._id)}
-                            disabled={!isVerified}
-                            className="px-3 py-2 rounded-lg text-sm font-semibold bg-primary-600 hover:bg-primary-700 text-white disabled:bg-gray-300 disabled:text-gray-600"
-                          >
-                            Send
-                          </button>
-                        </div>
                       </div>
                     </div>
                   ))
@@ -776,33 +700,6 @@ export default function CommunityPage() {
                     ))
                   )}
                 </div>
-                {skills.length > 0 && (
-                  <div className="mt-5">
-                    <h4 className="text-sm font-semibold text-gray-900 mb-2">Browse by skill</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {skills.map((s) => (
-                        <button
-                          key={s.name}
-                          onClick={() => setSelectedSkill(selectedSkill === s.name ? null : s.name)}
-                          className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium border ${
-                            selectedSkill === s.name ? 'bg-primary-600 text-white border-primary-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100'
-                          }`}
-                        >
-                          {s.name}
-                        </button>
-                      ))}
-                      {selectedSkill && (
-                        <button
-                          onClick={() => setSelectedSkill(null)}
-                          className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                    <p className="mt-2 text-xs text-gray-500">Filtering posts by selected skill.</p>
-                  </div>
-                )}
                 {!isVerified && (
                   <p className="mt-2 text-xs text-gray-500">
                     Verify to edit skills and participate actively.

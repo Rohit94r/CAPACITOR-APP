@@ -12,6 +12,8 @@ interface ServiceItem {
     available: boolean;
     image_url?: string;
     image?: string;
+    images?: string[];
+    phone?: string;
     owner_id: string;
     created_at: string;
     pricing_details?: Array<{item: string; price: number}>;
@@ -70,7 +72,16 @@ export default function MessPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 md:gap-6">
                             {items.map((item) => (
                                 <div key={item.id} className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all duration-300 border border-gray-100 active:scale-[0.98]">
-                                    {item.image_url || item.image ? (
+                                    {(item.images && item.images.length > 0) ? (
+                                        <div className="relative">
+                                            <img src={item.images[0]} alt={item.name} className="w-full h-40 sm:h-48 object-cover" />
+                                            {item.images.length > 1 && (
+                                                <div className="absolute top-2 right-2 bg-black/70 text-white px-2 py-1 rounded-full text-xs font-medium">
+                                                    +{item.images.length - 1}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : (item.image_url || item.image) ? (
                                         <img src={item.image_url || item.image} alt={item.name} className="w-full h-40 sm:h-48 object-cover" />
                                     ) : (
                                         <div className="bg-gradient-to-br from-green-50 to-green-100 w-full h-40 sm:h-48 flex items-center justify-center">
@@ -80,7 +91,7 @@ export default function MessPage() {
                                     <div className="p-4 sm:p-5 md:p-6">
                                         <h3 className="text-lg sm:text-xl font-bold text-gray-900 mb-2">{item.name}</h3>
                                         <p className="text-sm sm:text-base text-gray-600 mb-4 line-clamp-2">{item.description}</p>
-                                        <div className="flex justify-between items-center">
+                                        <div className="flex justify-between items-center mb-3">
                                             <span className="text-lg sm:text-xl font-bold text-primary-600">₹{item.price}</span>
                                             <button 
                                                 onClick={() => setSelectedItem(item)}
@@ -89,6 +100,17 @@ export default function MessPage() {
                                                 View Plan
                                             </button>
                                         </div>
+                                        {item.phone && (
+                                            <button 
+                                                onClick={() => window.open(`tel:${item.phone}`)}
+                                                className="w-full bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-xl font-semibold shadow-md transition-all active:scale-95 flex items-center justify-center gap-2"
+                                            >
+                                                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                                                    <path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z" />
+                                                </svg>
+                                                Contact: {item.phone}
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             ))}
@@ -115,6 +137,17 @@ export default function MessPage() {
                             <div className="mb-4">
                                 <p className="text-gray-600">{selectedItem.description}</p>
                             </div>
+                            
+                            {(selectedItem.images && selectedItem.images.length > 0) && (
+                                <div className="mb-4">
+                                    <h4 className="font-semibold text-gray-900 mb-3">Photos:</h4>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {selectedItem.images.map((img, idx) => (
+                                            <img key={idx} src={img} alt={`${selectedItem.name} ${idx + 1}`} className="w-full h-24 object-cover rounded-lg" />
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                             
                             {selectedItem.pricing_details && selectedItem.pricing_details.length > 0 ? (
                                 <div>

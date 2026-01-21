@@ -131,6 +131,7 @@ export default function AdminDashboard() {
     name: '',
     description: '',
     price: '',
+    phone: '',
     image_url: '',
     pricing_details: '',
     available: true,
@@ -1060,10 +1061,11 @@ export default function AdminDashboard() {
         image_url: imageUrls[0] || null,
         images: imageUrls,
         pricing_details: pricingDetails,
+        phone: newMess.phone,
       });
 
       setMessage('Mess service added successfully!');
-      setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+      setNewMess({ name: '', description: '', price: '', phone: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
       loadMessServices();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add mess service');
@@ -1105,11 +1107,12 @@ export default function AdminDashboard() {
         image_url: imageUrls[0] || null,
         images: imageUrls,
         pricing_details: pricingDetails,
+        phone: newMess.phone,
       });
 
       setMessage('Mess service updated successfully!');
       setEditingMess(null);
-      setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+      setNewMess({ name: '', description: '', price: '', phone: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
       loadMessServices();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to update mess service');
@@ -1122,6 +1125,7 @@ export default function AdminDashboard() {
       name: service.name || '',
       description: service.description || '',
       price: service.price?.toString() || '',
+      phone: service.phone || '',
       image_url: service.image_url || '',
       pricing_details: service.pricing_details ? JSON.stringify(service.pricing_details, null, 2) : '',
       available: service.available !== false,
@@ -1131,7 +1135,7 @@ export default function AdminDashboard() {
 
   const cancelMessEdit = () => {
     setEditingMess(null);
-    setNewMess({ name: '', description: '', price: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
+    setNewMess({ name: '', description: '', price: '', phone: '', image_url: '', pricing_details: '', available: true, imageFiles: [] });
   };
 
   const deleteMessService = async (id: string) => {
@@ -2279,11 +2283,22 @@ export default function AdminDashboard() {
                             <div className="flex-1">
                               <div className="font-semibold text-lg">{shop.name}</div>
                               <div className="text-sm text-gray-600 mb-2">₹{shop.price} · {shop.description}</div>
+                              {shop.phone && (
+                                <div className="text-sm text-blue-600 mb-2">📞 Contact: {shop.phone}</div>
+                              )}
                               {(shop.images?.length > 0 || shop.image_url) && (
                                 <div className="text-xs text-blue-600">📷 Images: {shop.images?.length || 1}</div>
                               )}
                             </div>
                             <div className="flex items-center gap-2 ml-4">
+                              {shop.phone && (
+                                <button
+                                  onClick={() => window.open(`tel:${shop.phone}`)}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-100 text-green-700 hover:bg-green-200"
+                                >
+                                  Call
+                                </button>
+                              )}
                               <button
                                 onClick={() => startEditLaundry(shop)}
                                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
@@ -2519,11 +2534,22 @@ export default function AdminDashboard() {
                             <div className="flex-1">
                               <div className="font-semibold text-lg">{service.name}</div>
                               <div className="text-sm text-gray-600 mb-2">₹{service.price} · {service.description}</div>
+                              {service.phone && (
+                                <div className="text-sm text-blue-600 mb-2">📞 Contact: {service.phone}</div>
+                              )}
                               {(service.images?.length > 0 || service.image_url) && (
                                 <div className="text-xs text-blue-600">📷 Images: {service.images?.length || 1}</div>
                               )}
                             </div>
                             <div className="flex items-center gap-2 ml-4">
+                              {service.phone && (
+                                <button
+                                  onClick={() => window.open(`tel:${service.phone}`)}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-100 text-green-700 hover:bg-green-200"
+                                >
+                                  Call
+                                </button>
+                              )}
                               <button
                                 onClick={() => startEditMess(service)}
                                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
@@ -2597,6 +2623,14 @@ export default function AdminDashboard() {
                       className="w-full border rounded-md px-3 py-2 text-sm"
                       required
                       min="0"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Contact Number"
+                      value={newMess.phone}
+                      onChange={(e) => setNewMess({ ...newMess, phone: e.target.value })}
+                      className="w-full border rounded-md px-3 py-2 text-sm"
+                      pattern="[0-9]{10}"
                     />
                     <div className="border-2 border-dashed rounded-lg p-3">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
