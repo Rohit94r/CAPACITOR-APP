@@ -240,20 +240,29 @@ export default function CanteenPage() {
       <div className="p-4">
         <div className="flex gap-2 mb-6">
           {canteens.map(canteen => (
-            <button
-              key={canteen.id}
-              onClick={() => setSelectedCanteen(canteen.name)}
-              className={`flex-1 py-3 px-4 rounded-lg font-semibold ${
-                selectedCanteen === canteen.name
-                  ? 'bg-red-600 text-white'
-                  : 'bg-white text-gray-700 border'
-              }`}
-            >
-              <div>{canteen.name}</div>
-              {canteen.description && (
-                <div className="text-xs opacity-75 mt-1">{canteen.description}</div>
+            <div key={canteen.id} className="flex-1">
+              <button
+                onClick={() => setSelectedCanteen(canteen.name)}
+                className={`w-full py-3 px-4 rounded-lg font-semibold ${
+                  selectedCanteen === canteen.name
+                    ? 'bg-red-600 text-white'
+                    : 'bg-white text-gray-700 border'
+                }`}
+              >
+                <div>{canteen.name}</div>
+                {canteen.description && (
+                  <div className="text-xs opacity-75 mt-1">{canteen.description}</div>
+                )}
+              </button>
+              {canteen.phone && (
+                <a
+                  href={`tel:${canteen.phone}`}
+                  className="block w-full mt-2 py-2 px-3 bg-green-600 hover:bg-green-700 text-white text-center rounded-lg font-medium text-sm transition-colors"
+                >
+                  📞 Call {canteen.name}
+                </a>
               )}
-            </button>
+            </div>
           ))}
         </div>
 
