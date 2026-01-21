@@ -13,7 +13,7 @@ const supabase = createClient(
 
 export async function POST(req: NextRequest) {
   try {
-    const { type, content, image_url, is_pinned } = await req.json();
+    const { type, content, image_url, is_pinned, title } = await req.json();
     
     // Get the authorization header
     const authHeader = req.headers.get('authorization');
@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
       .insert({
         type,
         content,
+        title,
         image_url,
         is_pinned: is_pinned || false,
         user_id: user.id

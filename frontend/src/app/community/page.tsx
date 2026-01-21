@@ -15,7 +15,6 @@ interface CommunityPost {
   college: string;
   createdAt: string;
   image_url?: string;
-  is_pinned?: boolean;
 }
 
 interface Skill {
@@ -28,16 +27,22 @@ export default function CommunityPage() {
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [newPost, setNewPost] = useState({
+    title: '',
     content: '',
     postType: 'discussion' as 'discussion' | 'lost' | 'sell' | 'project',
     imageFile: null as File | null,
   });
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [postSubmitting, setPostSubmitting] = useState(false);
+  const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
   const [filter, setFilter] = useState<'all' | 'discussion' | 'lost' | 'sell' | 'project'>('all');
   const [userLikes, setUserLikes] = useState<{ [key: string]: boolean }>({});
   const [isVerified, setIsVerified] = useState(false);
   const [checkingVerification, setCheckingVerification] = useState(true);
+  const [verificationForm, setVerificationForm] = useState({ name: '', collegeEmail: '' });
+  const [verificationError, setVerificationError] = useState('');
+  const [submitLoading, setSubmitLoading] = useState(false);
+
   const [skills, setSkills] = useState<Skill[]>([]);
   const [skillsInput, setSkillsInput] = useState('');
   const [selectedLevel, setSelectedLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
@@ -75,7 +80,6 @@ export default function CommunityPage() {
         content: post.content,
         postType: post.content.startsWith('🚀 Project Friday:') ? 'project' : post.type,
         image_url: post.image_url,
-        is_pinned: post.is_pinned || false,
         author: { name: post.profiles?.name || 'Unknown', email: 'dummy@example.com' },
         likes: [],
         comments: [],
@@ -84,8 +88,6 @@ export default function CommunityPage() {
       }));
       
       transformedPosts.sort((a: any, b: any) => {
-        if (a.is_pinned && !b.is_pinned) return -1;
-        if (!a.is_pinned && b.is_pinned) return 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
       
@@ -107,16 +109,58 @@ export default function CommunityPage() {
     
     const isLiked = userLikes[postId];
     setUserLikes(prev => ({ ...prev, [postId]: !isLiked }));
+    setPosts(prev => prev.map(post => {
+      if (post._id === postId) {
+        const newLikes = isLiked ? post.likes.slice(0, -1) : [...post.likes, 'user'];
+        return { ...post, likes: newLikes };
+      }
+      return post;
+    }));
     
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      await fetch('/api/community', {
+      const response = await fetch('/api/community', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
         body: JSON.stringify({ postId, action: 'like' })
       });
+      
+      if (!response.ok) {
+        // Revert on failure
+        setUserLikes(prev => ({ ...prev, [postId]: isLiked }));
+        setPosts(prev => prev.map(post => {
+          if (post._id === postId) {
+            const revertLikes = isLiked ? [...post.likes, 'user'] : post.likes.slice(0, -1);
+            return { ...post, likes: revertLikes };
+          }
+          return post;
+        }));
+      } else {
+        // Refresh actual count from server
+        const detailRes = await fetch(`/api/community?postId=${postId}`, {
+          headers: { 'Authorization': `Bearer ${session?.access_token}` }
+        });
+        if (detailRes.ok) {
+          const details = await detailRes.json();
+          setUserLikes(prev => ({ ...prev, [postId]: details.userLiked }));
+          setPosts(prev => prev.map(post => 
+            post._id === postId ? {
+              ...post,
+              likes: Array(details.likes || 0).fill('user')
+            } : post
+          ));
+        }
+      }
     } catch (error) {
+      // Revert on error
       setUserLikes(prev => ({ ...prev, [postId]: isLiked }));
+      setPosts(prev => prev.map(post => {
+        if (post._id === postId) {
+          const revertLikes = isLiked ? [...post.likes, 'user'] : post.likes.slice(0, -1);
+          return { ...post, likes: revertLikes };
+        }
+        return post;
+      }));
     }
   }, [isVerified, userLikes]);
 
@@ -145,6 +189,7 @@ export default function CommunityPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
         body: JSON.stringify({
+          title: newPost.title,
           content: newPost.postType === 'project' ? `🚀 Project Friday: ${newPost.content}` : newPost.content,
           type: newPost.postType === 'project' ? 'discussion' : newPost.postType,
           image_url: imageUrl
@@ -152,7 +197,7 @@ export default function CommunityPage() {
       });
 
       if (response.ok) {
-        setNewPost({ content: '', postType: 'discussion', imageFile: null });
+        setNewPost({ title: '', content: '', postType: 'discussion', imageFile: null });
         setShowCreatePost(false);
         fetchPosts();
       }
@@ -163,9 +208,7 @@ export default function CommunityPage() {
     }
   }, [newPost, fetchPosts]);
 
-  const filteredPosts = useMemo(() => {
-    return posts.filter(p => filter === 'all' || p.postType === filter);
-  }, [posts, filter]);
+
 
   const handleAddSkill = useCallback(async () => {
     if (!skillsInput.trim()) return;
@@ -173,6 +216,47 @@ export default function CommunityPage() {
     setSkills(newSkills);
     setSkillsInput('');
   }, [skills, skillsInput, selectedLevel]);
+
+  const filteredPosts = useMemo(() => {
+    return posts.filter(p => filter === 'all' || p.postType === filter);
+  }, [posts, filter]);
+
+  const handleAddComment = useCallback(async (postId: string) => {
+    const commentText = newComments[postId]?.trim();
+    if (!commentText || !isVerified) return;
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch('/api/community', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
+        body: JSON.stringify({ postId, action: 'comment', comment: commentText })
+      });
+      
+      if (response.ok) {
+        setNewComments({ ...newComments, [postId]: '' });
+        // Refresh post details to get updated comments
+        const detailRes = await fetch(`/api/community?postId=${postId}`, {
+          headers: { 'Authorization': `Bearer ${session?.access_token}` }
+        });
+        if (detailRes.ok) {
+          const details = await detailRes.json();
+          setPosts(prev => prev.map(post => 
+            post._id === postId ? {
+              ...post,
+              comments: (details.comments || []).map((c: any) => ({
+                user: { name: c.user_name || 'Anonymous' },
+                text: c.comment,
+                createdAt: c.created_at,
+              }))
+            } : post
+          ));
+        }
+      }
+    } catch (error) {
+      console.error('Error adding comment:', error);
+    }
+  }, [newComments, isVerified]);
 
   if (checkingVerification) {
     return (
@@ -193,7 +277,62 @@ export default function CommunityPage() {
 
           {!isVerified && (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-              <p className="text-yellow-800">Verify your account to create posts and interact with the community.</p>
+              <h3 className="text-lg font-semibold text-yellow-800 mb-3">Verification Required</h3>
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                setVerificationError('');
+                setSubmitLoading(true);
+                if (!verificationForm.name || !verificationForm.collegeEmail) {
+                  setVerificationError('All fields are required');
+                  setSubmitLoading(false);
+                  return;
+                }
+                const domain = '@atharvacoe.ac.in';
+                if (!verificationForm.collegeEmail.toLowerCase().endsWith(domain)) {
+                  setVerificationError(`Email must end with ${domain}`);
+                  setSubmitLoading(false);
+                  return;
+                }
+                authAPI.updateProfile({
+                  name: verificationForm.name,
+                  collegeEmail: verificationForm.collegeEmail,
+                  isVerified: true
+                }).then(() => {
+                  setIsVerified(true);
+                  fetchPosts();
+                }).catch((error) => {
+                  setVerificationError('Verification failed');
+                }).finally(() => {
+                  setSubmitLoading(false);
+                });
+              }} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  className="border rounded-lg px-3 py-2"
+                  value={verificationForm.name}
+                  onChange={(e) => setVerificationForm({ ...verificationForm, name: e.target.value })}
+                  required
+                />
+                <input
+                  type="email"
+                  placeholder="College Email (name@atharvacoe.ac.in)"
+                  className="border rounded-lg px-3 py-2"
+                  value={verificationForm.collegeEmail}
+                  onChange={(e) => setVerificationForm({ ...verificationForm, collegeEmail: e.target.value })}
+                  required
+                />
+                <div className="sm:col-span-2 flex items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={submitLoading}
+                    className="bg-primary-600 hover:bg-primary-700 text-white font-semibold px-4 py-2 rounded-lg disabled:opacity-60"
+                  >
+                    {submitLoading ? 'Verifying...' : 'Verify & Access Community'}
+                  </button>
+                  {verificationError && <span className="text-red-600 text-sm">{verificationError}</span>}
+                </div>
+              </form>
             </div>
           )}
 
@@ -227,6 +366,13 @@ export default function CommunityPage() {
               {showCreatePost && isVerified && (
                 <div className="bg-white rounded-lg p-4 mb-6 border">
                   <form onSubmit={handleSubmitPost} className="space-y-3">
+                    <input
+                      type="text"
+                      placeholder="Post title (optional)"
+                      value={newPost.title}
+                      onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
+                      className="w-full border rounded-lg px-3 py-2"
+                    />
                     <select
                       value={newPost.postType}
                       onChange={(e) => setNewPost({ ...newPost, postType: e.target.value as any })}
@@ -286,22 +432,56 @@ export default function CommunityPage() {
                         }`}>
                           {post.postType === 'project' ? '🚀 Project' : post.postType}
                         </span>
-                        {post.is_pinned && <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded text-xs font-medium">📌 Pinned</span>}
                       </div>
                       <p className="text-gray-700 mb-2">{post.content}</p>
                       {post.image_url && <img src={post.image_url} alt="Post" className="rounded-lg max-h-64 object-cover mb-2" />}
                       <div className="text-sm text-gray-500 mb-3">
                         {post.author.name} · {new Date(post.createdAt).toLocaleDateString()}
                       </div>
-                      <button
-                        onClick={() => handleLike(post._id)}
-                        disabled={!isVerified}
-                        className={`px-3 py-1 rounded text-sm ${
-                          userLikes[post._id] ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
-                        } ${!isVerified ? 'opacity-50 cursor-not-allowed' : 'hover:bg-opacity-80'}`}
-                      >
-                        {userLikes[post._id] ? '❤️' : '🤍'} {post.likes.length}
-                      </button>
+                      <div className="flex items-center gap-3 mb-3">
+                        <button
+                          onClick={() => handleLike(post._id)}
+                          disabled={!isVerified}
+                          className={`px-3 py-1 rounded text-sm ${
+                            userLikes[post._id] ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
+                          } ${!isVerified ? 'opacity-50 cursor-not-allowed' : 'hover:bg-opacity-80'}`}
+                        >
+                          {userLikes[post._id] ? '❤️' : '🤍'} {post.likes.length}
+                        </button>
+                        <span className="text-sm text-gray-500">💬 {post.comments.length} comments</span>
+                      </div>
+                      
+                      {/* Comments Section */}
+                      <div className="border-t pt-3">
+                        <h4 className="text-sm font-semibold text-gray-900 mb-2">Comments</h4>
+                        <div className="space-y-2 mb-3">
+                          {post.comments.map((comment: any, idx: number) => (
+                            <div key={idx} className="bg-gray-50 rounded p-2">
+                              <div className="text-sm text-gray-800">{comment.text}</div>
+                              <div className="text-xs text-gray-500 mt-1">
+                                {comment.user?.name || 'User'} · {new Date(comment.createdAt).toLocaleString()}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder={isVerified ? 'Add a comment...' : 'Verify to comment'}
+                            disabled={!isVerified}
+                            className="flex-1 border rounded px-3 py-2 text-sm disabled:bg-gray-100"
+                            value={newComments[post._id] || ''}
+                            onChange={(e) => setNewComments({ ...newComments, [post._id]: e.target.value })}
+                          />
+                          <button
+                            onClick={() => handleAddComment(post._id)}
+                            disabled={!isVerified}
+                            className="px-3 py-2 bg-primary-600 text-white rounded text-sm disabled:bg-gray-300"
+                          >
+                            Send
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ))
                 )}
