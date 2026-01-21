@@ -43,6 +43,7 @@ export default function CommunityPage() {
     isPinned: false,
   });
   const [showCreatePost, setShowCreatePost] = useState(false);
+  const [postSubmitting, setPostSubmitting] = useState(false);
   const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
   const [filter, setFilter] = useState<'all' | 'discussion' | 'lost' | 'sell' | 'project'>('all');
   const [userLikes, setUserLikes] = useState<{ [key: string]: boolean }>({});
@@ -192,20 +193,18 @@ export default function CommunityPage() {
       
       const transformedPosts = await Promise.all(
         response.data.data.map(async (post: any) => {
-          // Fetch likes and comments for each post
           const communityResponse = await fetch(`/api/community?postId=${post.id}`, {
             headers: token ? { 'Authorization': `Bearer ${token}` } : {}
           });
           const communityData = communityResponse.ok ? await communityResponse.json() : { likes: 0, comments: [], userLiked: false };
           
-          // Update user likes state
           setUserLikes(prev => ({ ...prev, [post.id]: communityData.userLiked }));
           
           return {
             _id: post.id,
             title: post.content.substring(0, 30) + '...',
             content: post.content,
-            postType: post.type,
+            postType: post.content.startsWith('🚀 Project Friday:') ? 'project' : post.type,
             image_url: post.image_url,
             is_pinned: post.is_pinned || false,
             author: {
@@ -223,7 +222,6 @@ export default function CommunityPage() {
           };
         })
       );
-      // Sort posts: pinned first, then by creation date
       transformedPosts.sort((a, b) => {
         if (a.is_pinned && !b.is_pinned) return -1;
         if (!a.is_pinned && b.is_pinned) return 1;
@@ -239,10 +237,17 @@ export default function CommunityPage() {
 
   const handleSubmitPost = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!newPost.content.trim()) {
+      alert('Please enter post content');
+      return;
+    }
+    
+    setPostSubmitting(true);
+    
     try {
       let imageUrl = '';
       
-      // Upload image if provided
       if (newPost.imageFile) {
         const formData = new FormData();
         formData.append('file', newPost.imageFile);
@@ -256,14 +261,16 @@ export default function CommunityPage() {
         if (uploadRes.ok) {
           const uploadData = await uploadRes.json();
           imageUrl = uploadData.url;
-        } else {
-          console.error('Image upload failed:', await uploadRes.text());
         }
       }
 
-      // Get auth token
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
+      
+      if (!token) {
+        alert('Please log in to create a post');
+        return;
+      }
 
       const response = await fetch('/api/community/create-post', {
         method: 'POST',
@@ -272,8 +279,8 @@ export default function CommunityPage() {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          type: newPost.postType,
-          content: newPost.content,
+          type: newPost.postType === 'project' ? 'discussion' : newPost.postType,
+          content: newPost.postType === 'project' ? `🚀 Project Friday: ${newPost.content}` : newPost.content,
           image_url: imageUrl,
           is_pinned: newPost.isPinned
         })
@@ -292,9 +299,15 @@ export default function CommunityPage() {
         isPinned: false,
       });
       setShowCreatePost(false);
-      fetchPosts();
-    } catch (error) {
+      
+      await fetchPosts();
+      
+      alert('Post created successfully!');
+    } catch (error: any) {
       console.error('Error creating post:', error);
+      alert(error.message || 'Failed to create post. Please try again.');
+    } finally {
+      setPostSubmitting(false);
     }
   };
 
@@ -313,7 +326,6 @@ export default function CommunityPage() {
       });
       
       if (response.ok) {
-        // Fetch updated data for this post
         const communityResponse = await fetch(`/api/community?postId=${postId}`, {
           headers: token ? { 'Authorization': `Bearer ${token}` } : {}
         });
@@ -329,6 +341,37 @@ export default function CommunityPage() {
       }
     } catch (error) {
       console.error('Error liking post:', error);
+    }
+  };
+
+  const handlePinPost = async (postId: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      
+      if (!token) {
+        alert('Please log in to pin posts');
+        return;
+      }
+
+      const response = await fetch('/api/community', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ action: 'pin', postId })
+      });
+      
+      if (response.ok) {
+        alert('Pin');
+        await fetchPosts();
+      } else {
+        alert('Failed to pin post');
+      }
+    } catch (error) {
+      console.error('Error pinning post:', error);
+      alert('Failed to pin post');
     }
   };
 
@@ -350,7 +393,6 @@ export default function CommunityPage() {
       });
       
       if (response.ok) {
-        // Fetch updated comments for this post
         const communityResponse = await fetch(`/api/community?postId=${postId}`, {
           headers: token ? { 'Authorization': `Bearer ${token}` } : {}
         });
@@ -394,8 +436,6 @@ export default function CommunityPage() {
               Connect with students, discuss topics, find lost items, and buy/sell essentials.
             </p>
           </div>
-          
-          
 
           {checkingVerification && (
             <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm">
@@ -420,7 +460,7 @@ export default function CommunityPage() {
                   onClick={() => setShowCreatePost(false)}
                   className="inline-flex items-center justify-center bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition"
                 >
-                  I’ll verify now
+                  I'll verify now
                 </button>
               </div>
             </div>
@@ -516,6 +556,7 @@ export default function CommunityPage() {
                       className="w-full border rounded-lg px-3 py-2 h-28 focus:outline-none focus:ring-2 focus:ring-primary-500"
                       value={newPost.content}
                       onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
+                      required
                     />
                     <div className="border-2 border-dashed border-gray-300 rounded-lg p-4">
                       <input
@@ -551,9 +592,10 @@ export default function CommunityPage() {
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-2 rounded-lg text-sm font-semibold bg-primary-600 hover:bg-primary-700 text-white"
+                        disabled={postSubmitting}
+                        className="px-4 py-2 rounded-lg text-sm font-semibold bg-primary-600 hover:bg-primary-700 text-white disabled:bg-primary-400 disabled:cursor-not-allowed"
                       >
-                        Post
+                        {postSubmitting ? 'Posting...' : 'Post'}
                       </button>
                     </div>
                   </form>
@@ -616,6 +658,14 @@ export default function CommunityPage() {
                           }`}
                         >
                           {userLikes[post._id] ? '❤️' : '🤍'} {post.likes.length}
+                        </button>
+                        <button
+                          onClick={() => isVerified && handlePinPost(post._id)}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold ${
+                            isVerified ? 'bg-yellow-100 hover:bg-yellow-200 text-yellow-800' : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                          }`}
+                        >
+                          📌 Pin
                         </button>
                       </div>
                       <div className="mt-4">

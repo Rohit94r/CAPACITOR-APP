@@ -104,6 +104,7 @@ export default function AdminDashboard() {
   });
   const [roommates, setRoommates] = useState<any[]>([]);
   const [loadingRoommates, setLoadingRoommates] = useState(false);
+  const [editingRoommate, setEditingRoommate] = useState<any>(null);
   const [newLaundry, setNewLaundry] = useState({
     name: '',
     description: '',
@@ -339,18 +340,21 @@ export default function AdminDashboard() {
   const toggleServiceAvailability = async (item: ServiceItem) => {
     try {
       await servicesAPI.updateService(item.id, { available: !item.available });
-      loadServices();
-    } catch (e) {
-      // ignore
+      setMessage(`Service ${item.available ? 'disabled' : 'enabled'} successfully!`);
+      await loadServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update service availability');
     }
   };
 
   const deleteService = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this service?')) return;
     try {
       await servicesAPI.deleteService(id);
-      loadServices();
-    } catch (e) {
-      // ignore
+      setMessage('Service deleted successfully!');
+      await loadServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete service');
     }
   };
 
@@ -757,21 +761,87 @@ export default function AdminDashboard() {
     }
   };
 
+  const editRoommate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      const budgetNum = newRoommate.budget ? parseFloat(newRoommate.budget) : null;
+
+      let imageUrl = newRoommate.image_url;
+      if (newRoommate.imageFile) {
+        const formData = new FormData();
+        formData.append('file', newRoommate.imageFile);
+        formData.append('bucket', 'roommate-images');
+        
+        const uploadRes = await fetch('/api/admin/upload-image', {
+          method: 'POST',
+          body: formData,
+        });
+        
+        if (uploadRes.ok) {
+          const uploadData = await uploadRes.json();
+          imageUrl = uploadData.url;
+        }
+      }
+
+      await roommatesAPI.updateRoommate(editingRoommate.id, {
+        name: newRoommate.name,
+        gender: newRoommate.gender,
+        budget: budgetNum,
+        location: newRoommate.location,
+        preferences: newRoommate.preferences,
+        contact: newRoommate.contact,
+        image_url: imageUrl,
+        available: newRoommate.available,
+      });
+      
+      setMessage('Roommate listing updated successfully!');
+      setEditingRoommate(null);
+      setNewRoommate({ name: '', gender: 'any', budget: '', location: '', preferences: '', contact: '', image_url: '', available: true, imageFile: null });
+      await loadRoommates();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update roommate listing');
+    }
+  };
+
+  const startEditRoommate = (roommate: any) => {
+    setEditingRoommate(roommate);
+    setNewRoommate({
+      name: roommate.name || '',
+      gender: roommate.gender || 'any',
+      budget: roommate.budget?.toString() || '',
+      location: roommate.location || '',
+      preferences: roommate.preferences || '',
+      contact: roommate.contact || '',
+      image_url: roommate.image_url || '',
+      available: roommate.available !== false,
+      imageFile: null,
+    });
+  };
+
+  const cancelRoommateEdit = () => {
+    setEditingRoommate(null);
+    setNewRoommate({ name: '', gender: 'any', budget: '', location: '', preferences: '', contact: '', image_url: '', available: true, imageFile: null });
+  };
+
   const toggleRoommateAvailability = async (roommate: any) => {
     try {
       await roommatesAPI.updateRoommate(roommate.id, { available: !roommate.available });
-      loadRoommates();
-    } catch (e) {
-      // ignore
+      setMessage(`Roommate listing ${roommate.available ? 'disabled' : 'enabled'} successfully!`);
+      await loadRoommates();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update roommate availability');
     }
   };
 
   const deleteRoommate = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this roommate listing?')) return;
     try {
       await roommatesAPI.deleteRoommate(id);
-      loadRoommates();
-    } catch (e) {
-      // ignore
+      setMessage('Roommate listing deleted successfully!');
+      await loadRoommates();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete roommate listing');
     }
   };
 
@@ -925,18 +995,20 @@ export default function AdminDashboard() {
     if (!confirm('Are you sure you want to delete this laundry shop?')) return;
     try {
       await servicesAPI.deleteService(id);
-      loadLaundryShops();
-    } catch (e) {
-      // ignore
+      setMessage('Laundry shop deleted successfully!');
+      await loadLaundryShops();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete laundry shop');
     }
   };
 
   const toggleLaundryAvailability = async (shop: any) => {
     try {
       await servicesAPI.updateService(shop.id, { available: !shop.available });
-      loadLaundryShops();
-    } catch (e) {
-      // ignore
+      setMessage(`Laundry shop ${shop.available ? 'disabled' : 'enabled'} successfully!`);
+      await loadLaundryShops();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update laundry shop availability');
     }
   };
 
@@ -1066,18 +1138,20 @@ export default function AdminDashboard() {
     if (!confirm('Are you sure you want to delete this mess service?')) return;
     try {
       await servicesAPI.deleteService(id);
-      loadMessServices();
-    } catch (e) {
-      // ignore
+      setMessage('Mess service deleted successfully!');
+      await loadMessServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete mess service');
     }
   };
 
   const toggleMessAvailability = async (service: any) => {
     try {
       await servicesAPI.updateService(service.id, { available: !service.available });
-      loadMessServices();
-    } catch (e) {
-      // ignore
+      setMessage(`Mess service ${service.available ? 'disabled' : 'enabled'} successfully!`);
+      await loadMessServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update mess service availability');
     }
   };
 
@@ -1207,18 +1281,20 @@ export default function AdminDashboard() {
     if (!confirm('Are you sure you want to delete this printing service?')) return;
     try {
       await servicesAPI.deleteService(id);
-      loadPrintingServices();
-    } catch (e) {
-      // ignore
+      setMessage('Printing service deleted successfully!');
+      await loadPrintingServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete printing service');
     }
   };
 
   const togglePrintingAvailability = async (service: any) => {
     try {
       await servicesAPI.updateService(service.id, { available: !service.available });
-      loadPrintingServices();
-    } catch (e) {
-      // ignore
+      setMessage(`Printing service ${service.available ? 'disabled' : 'enabled'} successfully!`);
+      await loadPrintingServices();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to update printing service availability');
     }
   };
 
@@ -2064,6 +2140,12 @@ export default function AdminDashboard() {
                           </div>
                           <div className="flex items-center gap-2">
                             <button
+                              onClick={() => startEditRoommate(rm)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                            >
+                              Edit
+                            </button>
+                            <button
                               onClick={() => toggleRoommateAvailability(rm)}
                               className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${rm.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
                             >
@@ -2084,7 +2166,15 @@ export default function AdminDashboard() {
               </div>
               <div className="bg-white shadow rounded-lg overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Add Roommate Listing</h2>
+                  <h2 className="text-lg font-medium text-gray-900">{editingRoommate ? 'Edit Roommate Listing' : 'Add Roommate Listing'}</h2>
+                  {editingRoommate && (
+                    <button
+                      onClick={cancelRoommateEdit}
+                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      ← Cancel Edit
+                    </button>
+                  )}
                 </div>
                 <div className="p-6 max-h-[600px] overflow-y-auto">
                   {message && (
@@ -2092,7 +2182,7 @@ export default function AdminDashboard() {
                       {message}
                     </div>
                   )}
-                  <form onSubmit={addRoommate} className="space-y-3">
+                  <form onSubmit={editingRoommate ? editRoommate : addRoommate} className="space-y-3">
                     <input
                       type="text"
                       placeholder="Name"
@@ -2141,6 +2231,15 @@ export default function AdminDashboard() {
                       required
                     />
                     <div className="border-2 border-dashed rounded-lg p-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        {editingRoommate ? 'Change Photo' : 'Profile Photo'}
+                      </label>
+                      {editingRoommate && editingRoommate.image_url && (
+                        <div className="mb-3">
+                          <div className="text-xs text-gray-600 mb-2">Current Photo:</div>
+                          <img src={editingRoommate.image_url} alt="Current" className="w-16 h-16 object-cover rounded border" />
+                        </div>
+                      )}
                       <input
                         type="file"
                         accept="image/*"
@@ -2153,7 +2252,7 @@ export default function AdminDashboard() {
                       type="submit"
                       className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
                     >
-                      Add Roommate
+                      {editingRoommate ? 'Update Roommate' : 'Add Roommate'}
                     </button>
                   </form>
                 </div>

@@ -79,6 +79,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, data });
     }
 
+    if (action === 'pin') {
+      // Toggle pin status for post
+      const { data: post } = await supabase
+        .from('community_posts')
+        .select('is_pinned')
+        .eq('id', postId)
+        .single();
+
+      const newPinStatus = !post?.is_pinned;
+      
+      const { error } = await supabase
+        .from('community_posts')
+        .update({ is_pinned: newPinStatus })
+        .eq('id', postId);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ success: true, pinned: newPinStatus });
+    }
+
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
 
   } catch (error: any) {
