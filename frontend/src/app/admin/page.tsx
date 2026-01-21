@@ -50,6 +50,7 @@ export default function AdminDashboard() {
     map_link: '',
     pricing_details: '',
     imageFiles: [] as File[],
+    phone: '',
   });
 
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -155,6 +156,11 @@ export default function AdminDashboard() {
   const [loadingPrinting, setLoadingPrinting] = useState(false);
   const [editingPrinting, setEditingPrinting] = useState<any>(null);
 
+  // Printing notices state
+  const [notices, setNotices] = useState<any[]>([]);
+  const [loadingNotices, setLoadingNotices] = useState(false);
+  const [newNotice, setNewNotice] = useState({ title: '', content: '' });
+
   useEffect(() => {
     (async () => {
       try {
@@ -171,6 +177,7 @@ export default function AdminDashboard() {
           loadLaundryShops();
           loadMessServices();
           loadPrintingServices();
+          loadNotices();
         } else {
           setAuthorized(false);
           router.push('/');
@@ -253,6 +260,7 @@ export default function AdminDashboard() {
           images: imageUrls,
           map_link: newService.map_link,
           pricing_details: pricingDetails,
+          phone: newService.phone,
         }),
       });
       if (!res.ok) {
@@ -260,7 +268,7 @@ export default function AdminDashboard() {
         throw new Error(j?.error || 'Failed to add service');
       }
       setMessage('Service added successfully!');
-      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
+      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [], phone: '' });
       loadServices();
     } catch (e: any) {
       setMessage(e?.message || 'Failed to add service');
@@ -307,11 +315,12 @@ export default function AdminDashboard() {
         images: imageUrls,
         map_link: newService.map_link,
         pricing_details: pricingDetails,
+        phone: newService.phone,
       });
       
       setMessage('Service updated successfully!');
       setEditingService(null);
-      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
+      setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [], phone: '' });
       await loadServices(); // Refetch data
     } catch (e: any) {
       setMessage(e?.message || 'Failed to update service');
@@ -330,12 +339,13 @@ export default function AdminDashboard() {
       map_link: service.map_link || '',
       pricing_details: service.pricing_details ? JSON.stringify(service.pricing_details, null, 2) : '',
       imageFiles: [],
+      phone: service.phone || '',
     });
   };
 
   const cancelServiceEdit = () => {
     setEditingService(null);
-    setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [] });
+    setNewService({ name: '', description: '', price: '', category: 'veg', available: true, image_url: '', map_link: '', pricing_details: '', imageFiles: [], phone: '' });
   };
 
   const toggleServiceAvailability = async (item: ServiceItem) => {
@@ -368,6 +378,17 @@ export default function AdminDashboard() {
       // ignore
     } finally {
       setLoadingUsers(false);
+    }
+  };
+
+  const deleteUser = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this user?')) return;
+    try {
+      await adminAPI.deleteUser(id);
+      setMessage('User deleted successfully!');
+      loadUsers();
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete user');
     }
   };
 
@@ -1302,6 +1323,63 @@ export default function AdminDashboard() {
     }
   };
 
+  const loadNotices = async () => {
+    setLoadingNotices(true);
+    try {
+      const response = await fetch('/api/printing/notices');
+      if (response.ok) {
+        const data = await response.json();
+        setNotices(data.data || []);
+      }
+    } catch (error) {
+      console.error('Error loading notices:', error);
+    } finally {
+      setLoadingNotices(false);
+    }
+  };
+
+  const addNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    try {
+      const response = await fetch('/api/printing/notices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newNotice),
+      });
+      
+      if (response.ok) {
+        setMessage('Notice added successfully!');
+        setNewNotice({ title: '', content: '' });
+        loadNotices();
+      } else {
+        const error = await response.json();
+        setMessage(error.error || 'Failed to add notice');
+      }
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to add notice');
+    }
+  };
+
+  const deleteNotice = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this notice?')) return;
+    try {
+      const response = await fetch(`/api/printing/notices?id=${id}`, {
+        method: 'DELETE',
+      });
+      
+      if (response.ok) {
+        setMessage('Notice deleted successfully!');
+        loadNotices();
+      } else {
+        const error = await response.json();
+        setMessage(error.error || 'Failed to delete notice');
+      }
+    } catch (e: any) {
+      setMessage(e?.message || 'Failed to delete notice');
+    }
+  };
+
   const bulkImportServices = async () => {
     setBulkImporting(true);
     setMessage('');
@@ -1602,6 +1680,14 @@ export default function AdminDashboard() {
                       min="0"
                       step="0.01"
                     />
+                    <input
+                      type="tel"
+                      placeholder="Contact Number"
+                      value={newService.phone || ''}
+                      onChange={(e) => setNewService({ ...newService, phone: e.target.value })}
+                      className="w-full border rounded-md px-3 py-2"
+                      pattern="[0-9]{10}"
+                    />
                     <select
                       value={newService.category}
                       onChange={(e) => setNewService({ ...newService, category: e.target.value })}
@@ -1850,7 +1936,7 @@ export default function AdminDashboard() {
                     {users.map((u) => (
                       <div key={u.id} className="flex items-center justify-between rounded-lg border p-3">
                         <div>
-                          <div className="font-semibold">{u.name || u.email}</div>
+                          <div className="font-semibold">{u.name || 'No Name'}</div>
                           <div className="text-sm text-gray-600">{u.email}</div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1862,6 +1948,12 @@ export default function AdminDashboard() {
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${u.is_verified ? 'bg-gray-100 text-gray-800' : 'bg-primary-100 text-primary-700'}`}
                           >
                             {u.is_verified ? 'Unverify' : 'Verify'}
+                          </button>
+                          <button
+                            onClick={() => deleteUser(u.id)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700 hover:bg-red-200"
+                          >
+                            Delete
                           </button>
                         </div>
                       </div>
@@ -2697,162 +2789,239 @@ export default function AdminDashboard() {
           )}
 
           {activeTab === 'printing' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-white shadow rounded-lg overflow-hidden">
-                <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">Manage Printing Services</h2>
-                </div>
-                <div className="p-6">
-                  {loadingPrinting ? (
-                    <div>Loading printing services…</div>
-                  ) : printingServices.length === 0 ? (
-                    <div className="text-gray-600">No printing services found</div>
-                  ) : (
-                    <div className="space-y-3">
-                      {printingServices.map((service: any) => (
-                        <div key={service.id} className="rounded-lg border p-4">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex-1">
-                              <div className="font-semibold text-lg">{service.name}</div>
-                              <div className="text-sm text-gray-600 mb-2">₹{service.price} · {service.description}</div>
-                              {(service.images?.length > 0 || service.image_url) && (
-                                <div className="text-xs text-blue-600">📷 Images: {service.images?.length || 1}</div>
-                              )}
+            <div className="space-y-6">
+              {/* Printing Services */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 bg-white shadow rounded-lg overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h2 className="text-lg font-medium text-gray-900">Manage Printing Services</h2>
+                  </div>
+                  <div className="p-6">
+                    {loadingPrinting ? (
+                      <div>Loading printing services…</div>
+                    ) : printingServices.length === 0 ? (
+                      <div className="text-gray-600">No printing services found</div>
+                    ) : (
+                      <div className="space-y-3">
+                        {printingServices.map((service: any) => (
+                          <div key={service.id} className="rounded-lg border p-4">
+                            <div className="flex items-start justify-between mb-3">
+                              <div className="flex-1">
+                                <div className="font-semibold text-lg">{service.name}</div>
+                                <div className="text-sm text-gray-600 mb-2">₹{service.price} · {service.description}</div>
+                                {(service.images?.length > 0 || service.image_url) && (
+                                  <div className="text-xs text-blue-600">📷 Images: {service.images?.length || 1}</div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 ml-4">
+                                <button
+                                  onClick={() => startEditPrinting(service)}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={() => togglePrintingAvailability(service)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${service.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
+                                >
+                                  {service.available ? 'Disable' : 'Enable'}
+                                </button>
+                                <button
+                                  onClick={() => deletePrintingService(service.id)}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                                >
+                                  Delete
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2 ml-4">
+                            {(service.images?.length > 0 || service.image_url) && (
+                              <div className="border-t pt-3">
+                                <div className="text-xs font-medium text-gray-700 mb-2">Photos:</div>
+                                <div className="flex flex-wrap gap-2">
+                                  {(service.images || [service.image_url]).filter(Boolean).map((img: string, idx: number) => (
+                                    <img key={idx} src={img} alt={`Service ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="bg-white shadow rounded-lg overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h2 className="text-lg font-medium text-gray-900">{editingPrinting ? 'Edit Printing Service' : 'Add Printing Service'}</h2>
+                    {editingPrinting && (
+                      <button
+                        onClick={cancelPrintingEdit}
+                        className="mt-2 text-sm text-gray-500 hover:text-gray-700"
+                      >
+                        ← Cancel Edit
+                      </button>
+                    )}
+                  </div>
+                  <div className="p-6">
+                    <form onSubmit={editingPrinting ? editPrintingService : addPrintingService} className="space-y-3">
+                      <input
+                        type="text"
+                        placeholder="Service Name"
+                        value={newPrinting.name}
+                        onChange={(e) => setNewPrinting({ ...newPrinting, name: e.target.value })}
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        required
+                      />
+                      <textarea
+                        placeholder="Description"
+                        value={newPrinting.description}
+                        onChange={(e) => setNewPrinting({ ...newPrinting, description: e.target.value })}
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        rows={2}
+                      />
+                      <input
+                        type="number"
+                        placeholder="Base Price (₹)"
+                        value={newPrinting.price}
+                        onChange={(e) => setNewPrinting({ ...newPrinting, price: e.target.value })}
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        required
+                        min="0"
+                      />
+                      <div className="border-2 border-dashed rounded-lg p-3">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          {editingPrinting ? 'Add More Photos' : 'Service Photos (Multiple)'}
+                        </label>
+                        {editingPrinting && editingPrinting.images?.length > 0 && (
+                          <div className="mb-3">
+                            <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
+                            <div className="flex flex-wrap gap-2 mb-3">
+                              {editingPrinting.images.map((img: string, idx: number) => (
+                                <img key={idx} src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={(e) => {
+                            const files = Array.from(e.target.files || []);
+                            setNewPrinting({ ...newPrinting, imageFiles: files });
+                          }}
+                          className="w-full text-sm"
+                        />
+                        {newPrinting.imageFiles.length > 0 && (
+                          <div className="mt-2 space-y-1">
+                            {newPrinting.imageFiles.map((file, idx) => (
+                              <div key={idx} className="flex items-center justify-between text-xs text-green-600">
+                                <span>✓ {file.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const newFiles = newPrinting.imageFiles.filter((_, i) => i !== idx);
+                                    setNewPrinting({ ...newPrinting, imageFiles: newFiles });
+                                  }}
+                                  className="text-red-500 hover:text-red-700"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                            <p className="text-xs text-gray-500">Selected {newPrinting.imageFiles.length} photo(s)</p>
+                          </div>
+                        )}
+                      </div>
+                      <textarea
+                        placeholder='[{"item": "Black & White", "price": 2}, {"item": "Color Print", "price": 10}]'
+                        value={newPrinting.pricing_details}
+                        onChange={(e) => setNewPrinting({ ...newPrinting, pricing_details: e.target.value })}
+                        className="w-full border rounded-md px-3 py-2 text-sm font-mono"
+                        rows={3}
+                      />
+                      <button
+                        type="submit"
+                        className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
+                      >
+                        {editingPrinting ? 'Update Printing Service' : 'Add Printing Service'}
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+
+              {/* Notices Section */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 bg-white shadow rounded-lg overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h2 className="text-lg font-medium text-gray-900">Manage Printing Notices</h2>
+                  </div>
+                  <div className="p-6">
+                    {loadingNotices ? (
+                      <div>Loading notices…</div>
+                    ) : notices.length === 0 ? (
+                      <div className="text-gray-600">No notices found</div>
+                    ) : (
+                      <div className="space-y-3">
+                        {notices.map((notice: any) => (
+                          <div key={notice.id} className="rounded-lg border p-4">
+                            <div className="flex items-start justify-between">
+                              <div className="flex-1">
+                                <div className="font-semibold text-lg">{notice.title}</div>
+                                <p className="text-sm text-gray-600 mt-1">{notice.content}</p>
+                                <div className="text-xs text-gray-500 mt-2">
+                                  {new Date(notice.created_at).toLocaleDateString()}
+                                </div>
+                              </div>
                               <button
-                                onClick={() => startEditPrinting(service)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => togglePrintingAvailability(service)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${service.available ? 'bg-gray-100 text-gray-800' : 'bg-yellow-100 text-yellow-800'}`}
-                              >
-                                {service.available ? 'Disable' : 'Enable'}
-                              </button>
-                              <button
-                                onClick={() => deletePrintingService(service.id)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700"
+                                onClick={() => deleteNotice(notice.id)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700 hover:bg-red-200 ml-4"
                               >
                                 Delete
                               </button>
                             </div>
                           </div>
-                          {(service.images?.length > 0 || service.image_url) && (
-                            <div className="border-t pt-3">
-                              <div className="text-xs font-medium text-gray-700 mb-2">Photos:</div>
-                              <div className="flex flex-wrap gap-2">
-                                {(service.images || [service.image_url]).filter(Boolean).map((img: string, idx: number) => (
-                                  <img key={idx} src={img} alt={`Service ${idx + 1}`} className="w-16 h-16 object-cover rounded border" />
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="bg-white shadow rounded-lg overflow-hidden">
-                <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-medium text-gray-900">{editingPrinting ? 'Edit Printing Service' : 'Add Printing Service'}</h2>
-                  {editingPrinting && (
-                    <button
-                      onClick={cancelPrintingEdit}
-                      className="mt-2 text-sm text-gray-500 hover:text-gray-700"
-                    >
-                      ← Cancel Edit
-                    </button>
-                  )}
-                </div>
-                <div className="p-6">
-                  <form onSubmit={editingPrinting ? editPrintingService : addPrintingService} className="space-y-3">
-                    <input
-                      type="text"
-                      placeholder="Service Name"
-                      value={newPrinting.name}
-                      onChange={(e) => setNewPrinting({ ...newPrinting, name: e.target.value })}
-                      className="w-full border rounded-md px-3 py-2 text-sm"
-                      required
-                    />
-                    <textarea
-                      placeholder="Description"
-                      value={newPrinting.description}
-                      onChange={(e) => setNewPrinting({ ...newPrinting, description: e.target.value })}
-                      className="w-full border rounded-md px-3 py-2 text-sm"
-                      rows={2}
-                    />
-                    <input
-                      type="number"
-                      placeholder="Base Price (₹)"
-                      value={newPrinting.price}
-                      onChange={(e) => setNewPrinting({ ...newPrinting, price: e.target.value })}
-                      className="w-full border rounded-md px-3 py-2 text-sm"
-                      required
-                      min="0"
-                    />
-                    <div className="border-2 border-dashed rounded-lg p-3">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {editingPrinting ? 'Add More Photos' : 'Service Photos (Multiple)'}
-                      </label>
-                      {editingPrinting && editingPrinting.images?.length > 0 && (
-                        <div className="mb-3">
-                          <div className="text-xs text-gray-600 mb-2">Current Photos:</div>
-                          <div className="flex flex-wrap gap-2 mb-3">
-                            {editingPrinting.images.map((img: string, idx: number) => (
-                              <img key={idx} src={img} alt={`Current ${idx + 1}`} className="w-12 h-12 object-cover rounded border" />
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                <div className="bg-white shadow rounded-lg overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h2 className="text-lg font-medium text-gray-900">Add New Notice</h2>
+                  </div>
+                  <div className="p-6">
+                    {message && (
+                      <div className={`mb-4 p-3 rounded-md text-sm ${message.includes('successfully') ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                        {message}
+                      </div>
+                    )}
+                    <form onSubmit={addNotice} className="space-y-3">
                       <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={(e) => {
-                          const files = Array.from(e.target.files || []);
-                          setNewPrinting({ ...newPrinting, imageFiles: files });
-                        }}
-                        className="w-full text-sm"
+                        type="text"
+                        placeholder="Notice Title"
+                        value={newNotice.title}
+                        onChange={(e) => setNewNotice({ ...newNotice, title: e.target.value })}
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        required
                       />
-                      {newPrinting.imageFiles.length > 0 && (
-                        <div className="mt-2 space-y-1">
-                          {newPrinting.imageFiles.map((file, idx) => (
-                            <div key={idx} className="flex items-center justify-between text-xs text-green-600">
-                              <span>✓ {file.name}</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const newFiles = newPrinting.imageFiles.filter((_, i) => i !== idx);
-                                  setNewPrinting({ ...newPrinting, imageFiles: newFiles });
-                                }}
-                                className="text-red-500 hover:text-red-700"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ))}
-                          <p className="text-xs text-gray-500">Selected {newPrinting.imageFiles.length} photo(s)</p>
-                        </div>
-                      )}
-                    </div>
-                    <textarea
-                      placeholder='[{"item": "Black & White", "price": 2}, {"item": "Color Print", "price": 10}]'
-                      value={newPrinting.pricing_details}
-                      onChange={(e) => setNewPrinting({ ...newPrinting, pricing_details: e.target.value })}
-                      className="w-full border rounded-md px-3 py-2 text-sm font-mono"
-                      rows={3}
-                    />
-                    <button
-                      type="submit"
-                      className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
-                    >
-                      {editingPrinting ? 'Update Printing Service' : 'Add Printing Service'}
-                    </button>
-                  </form>
+                      <textarea
+                        placeholder="Notice Content"
+                        value={newNotice.content}
+                        onChange={(e) => setNewNotice({ ...newNotice, content: e.target.value })}
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        rows={4}
+                        required
+                      />
+                      <button
+                        type="submit"
+                        className="w-full bg-primary-600 text-white py-2 rounded-md font-semibold text-sm hover:bg-primary-700"
+                      >
+                        Add Notice
+                      </button>
+                    </form>
+                  </div>
                 </div>
               </div>
             </div>

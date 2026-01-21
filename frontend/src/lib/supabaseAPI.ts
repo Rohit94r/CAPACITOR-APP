@@ -1170,5 +1170,16 @@ export const adminAPI = {
     if (error) throw error
 
     return { data: { success: true, data } }
+  },
+
+  deleteUser: async (userId: string) => {
+    const { error } = await supabase
+      .from('profiles')
+      .delete()
+      .eq('id', userId)
+
+    if (error) throw error
+
+    return { data: { success: true } }
   }
 }

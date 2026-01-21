@@ -143,20 +143,7 @@ export default function LaundryPage() {
                                         </div>
                                     )}
 
-                                    {/* Contact Info */}
-                                    {shop.phone && (
-                                        <div className="mb-3">
-                                            <a 
-                                                href={`tel:${shop.phone}`}
-                                                className="inline-flex items-center text-sm text-primary-600 hover:text-primary-700 font-medium"
-                                            >
-                                                <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21L8.5 10.5a11.086 11.086 0 004.5 4.5l1.113-1.724a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                                                </svg>
-                                                {shop.phone}
-                                            </a>
-                                        </div>
-                                    )}
+
 
                                     <div className="flex flex-col space-y-3">
                                         <button
@@ -167,7 +154,7 @@ export default function LaundryPage() {
                                             View Details
                                         </button>
 
-                                        {shop.location_url ? (
+                                        {shop.location_url && (
                                             <a
                                                 href={shop.location_url}
                                                 target="_blank"
@@ -176,16 +163,12 @@ export default function LaundryPage() {
                                             >
                                                 📍 View Location
                                             </a>
-                                        ) : (
-                                            <button className="w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded-xl font-bold text-sm shadow-md transition-colors active:scale-95">
-                                                Book Pickup
-                                            </button>
                                         )}
 
                                         {shop.phone && (
                                             <a
                                                 href={`tel:${shop.phone}`}
-                                                className="w-full py-2.5 px-4 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold text-sm shadow-md transition-colors active:scale-95 text-center flex items-center justify-center"
+                                                className="w-full py-2.5 px-4 bg-red-600 hover:bg-red-400 text-white rounded-xl font-bold text-sm shadow-md transition-colors active:scale-95 text-center flex items-center justify-center"
                                             >
                                                 📞 Book Pickup
                                             </a>
