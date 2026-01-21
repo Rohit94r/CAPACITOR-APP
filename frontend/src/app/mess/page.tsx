@@ -111,7 +111,7 @@ export default function MessPage() {
                             </button>
                         </div>
 
-                        <div className="p-6 overflow-y-auto">
+                        <div className="p-6 overflow-y-auto max-h-[60vh]">
                             <div className="mb-4">
                                 <p className="text-gray-600">{selectedItem.description}</p>
                             </div>
