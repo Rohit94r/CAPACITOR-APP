@@ -348,7 +348,7 @@ export default function CommunityPage() {
                         filter === tab ? 'bg-primary-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
                       }`}
                     >
-                      {tab === 'all' ? 'All' : tab === 'project' ? '🚀 Projects' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+                      {tab === 'all' ? 'All' : tab === 'project' ? '🚀 Projects' : tab === 'lost' ? 'Lost & Found' : tab === 'sell' ? 'Buy & Sell' : tab.charAt(0).toUpperCase() + tab.slice(1)}
                     </button>
                   ))}
                 </div>
@@ -388,7 +388,7 @@ export default function CommunityPage() {
                       value={newPost.content}
                       onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
                       className="w-full border rounded-lg px-3 py-2 h-24"
-                      required
+                      required 
                     />
                     <input
                       type="file"

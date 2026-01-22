@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { sendOrderWhatsApp } from '@/lib/whatsapp';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -8,7 +9,7 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    const { user_id, canteen_id, items, total_price, payment_id } = await request.json();
+    const { user_id, canteen_id, items, total_price, payment_id, customer_name, mobile, delivery_address } = await request.json();
 
     if (!user_id || !canteen_id || !items || !total_price) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
         items,
         total_price,
         payment_id,
+        customer_name,
+        mobile,
+        delivery_address,
         status: 'preparing'
       })
       .select('*')
@@ -39,8 +43,24 @@ export async function POST(request: NextRequest) {
       .eq('id', canteen_id)
       .single();
 
-    // Send SMS notification
-    await sendSMSNotification(order, canteen?.name || 'Unknown', items);
+    // Send WhatsApp notifications
+    if (customer_name && mobile) {
+      await sendOrderWhatsApp(mobile, {
+        ...order,
+        canteen_name: canteen?.name || 'Canteen',
+        items,
+        total_price
+      });
+      
+      // Notify canteen owner
+      await sendOrderWhatsApp('8459262203', {
+        ...order,
+        canteen_name: canteen?.name || 'Canteen',
+        items,
+        total_price,
+        status: 'NEW ORDER'
+      });
+    }
 
     return NextResponse.json({ success: true, order });
   } catch (error: any) {
@@ -48,40 +68,3 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function sendSMSNotification(order: any, canteenName: string, items: any[]) {
-  try {
-    const itemsList = items.map(item => `- ${item.name} x${item.quantity} = ₹${item.price * item.quantity}`).join('\n');
-    
-    const message = `🍽️ NEW ORDER!
-
-Canteen: ${canteenName}
-Order: #${order.id.slice(0, 8)}
-Time: ${new Date().toLocaleString()}
-
-Items:
-${itemsList}
-
-Total: ₹${order.total_price}
-Payment: PAID ✅
-
-Prepare order now!`;
-
-    // Send via internal SMS API
-    const response = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/sms/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        phone: '+918459262203', // Canteen owner's phone
-        message: message,
-        order_id: order.id,
-        canteen: canteenName
-      })
-    });
-
-    const result = await response.json();
-    console.log('SMS notification result:', result);
-    
-  } catch (error) {
-    console.error('SMS notification failed:', error);
-  }
-}
