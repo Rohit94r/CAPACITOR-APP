@@ -1,11 +1,20 @@
 import twilio from 'twilio';
 
-const client = twilio(
-  process.env.TWILIO_ACCOUNT_SID,
-  process.env.TWILIO_AUTH_TOKEN
-);
+const getTwilioClient = () => {
+  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN) {
+    return null;
+  }
+  return twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+};
 
 export const sendOrderWhatsApp = async (phone: string, orderData: any) => {
+  const client = getTwilioClient();
+  
+  if (!client) {
+    console.log('Twilio not configured, skipping WhatsApp notification');
+    return false;
+  }
+
   const message = `🍽️ Order #${orderData.id.slice(0, 8)}
 ${orderData.canteen_name}
 Items: ${orderData.items.length}
