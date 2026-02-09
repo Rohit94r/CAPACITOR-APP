@@ -620,21 +620,43 @@ export const canteenAPI = {
 // Rooms API calls
 export const roomsAPI = {
   getRooms: async () => {
-    const { data, error } = await supabase
-      .from('rooms')
-      .select(`
-        *,
-        profiles(name)
-      `)
-    // images column is fetched automatically by *
+    try {
+      const { data, error } = await supabase
+        .from('rooms')
+        .select(`
+          *,
+          profiles(name)
+        `)
+      // images column is fetched automatically by *
 
-    if (error) throw error
+      if (error) {
+        console.error('Rooms fetch error:', error)
+        // Return empty array instead of throwing error for public access
+        return {
+          data: {
+            success: true,
+            count: 0,
+            data: []
+          }
+        }
+      }
 
-    return {
-      data: {
-        success: true,
-        count: data.length,
-        data: data
+      return {
+        data: {
+          success: true,
+          count: data.length,
+          data: data
+        }
+      }
+    } catch (err) {
+      console.error('Rooms API error:', err)
+      // Return empty array for public access
+      return {
+        data: {
+          success: true,
+          count: 0,
+          data: []
+        }
       }
     }
   },
@@ -1053,19 +1075,41 @@ export const ordersAPI = {
 // Roommates API calls
 export const roommatesAPI = {
   getRoommates: async () => {
-    const { data, error } = await supabase
-      .from('roommates_admin')
-      .select('*')
-      .eq('available', true)
-      .order('created_at', { ascending: false })
+    try {
+      const { data, error } = await supabase
+        .from('roommates_admin')
+        .select('*')
+        .eq('available', true)
+        .order('created_at', { ascending: false })
 
-    if (error) throw error
+      if (error) {
+        console.error('Roommates fetch error:', error)
+        // Return empty array instead of throwing error for public access
+        return {
+          data: {
+            success: true,
+            count: 0,
+            data: []
+          }
+        }
+      }
 
-    return {
-      data: {
-        success: true,
-        count: data.length,
-        data: data
+      return {
+        data: {
+          success: true,
+          count: data.length,
+          data: data
+        }
+      }
+    } catch (err) {
+      console.error('Roommates API error:', err)
+      // Return empty array for public access
+      return {
+        data: {
+          success: true,
+          count: 0,
+          data: []
+        }
       }
     }
   },

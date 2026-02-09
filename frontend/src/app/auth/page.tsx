@@ -21,6 +21,10 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [resending, setResending] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpMethod, setOtpMethod] = useState<'email' | 'phone'>('email');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
   const router = useRouter();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -61,6 +65,72 @@ export default function AuthPage() {
     }
   };
 
+  const handleSendOtp = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const identifier = otpMethod === 'email' ? formData.email : formData.phone;
+      
+      const response = await fetch('/api/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, type: otpMethod }),
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        setOtpSent(true);
+        setInfo('OTP sent successfully');
+      } else {
+        setError(data.message);
+      }
+    } catch (err: any) {
+      setError('Failed to send OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const identifier = otpMethod === 'email' ? formData.email : formData.phone;
+      
+      const response = await fetch(`/api/auth/otp?identifier=${identifier}&otp=${otp}`);
+      const data = await response.json();
+      
+      if (data.success) {
+        if (formData.role === 'owner') {
+          localStorage.setItem('tempServiceType', formData.serviceType);
+        }
+        
+        const loginResponse = await authAPI.login({
+          email: formData.email,
+          password: formData.password,
+        });
+        
+        if (loginResponse.data.success) {
+          localStorage.setItem('token', loginResponse.data.user.token);
+          localStorage.setItem('user', JSON.stringify(loginResponse.data.user));
+          document.cookie = `token=${loginResponse.data.user.token}; path=/; max-age=2592000`;
+          
+          if (loginResponse.data.user.role === 'owner' || loginResponse.data.user.role === 'admin') {
+            router.push('/admin');
+          } else {
+            router.push('/');
+          }
+        }
+      } else {
+        setError(data.message);
+      }
+    } catch (err: any) {
+      setError('OTP verification failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -69,21 +139,18 @@ export default function AuthPage() {
 
     try {
       if (isLogin) {
-        // Login
         const response = await authAPI.login({
           email: formData.email,
           password: formData.password,
         });
         
         if (response.data.success) {
-          // Update user data to include serviceType if it's stored in localStorage
           let userData = response.data.user;
           const storedUser = localStorage.getItem('user');
           
           if (storedUser) {
             try {
               const parsedUser = JSON.parse(storedUser);
-              // If the user already exists in storage and has a serviceType, preserve it
               if (parsedUser.serviceType) {
                 userData.serviceType = parsedUser.serviceType;
               }
@@ -94,8 +161,8 @@ export default function AuthPage() {
           
           localStorage.setItem('token', userData.token);
           localStorage.setItem('user', JSON.stringify(userData));
+          document.cookie = `token=${userData.token}; path=/; max-age=2592000`;
           
-          // Redirect based on user role
           if (userData.role === 'owner' || userData.role === 'admin') {
             router.push('/admin');
           } else {
@@ -103,7 +170,6 @@ export default function AuthPage() {
           }
         }
       } else {
-        // Register
         const response = await authAPI.register({
           name: formData.name,
           email: formData.email,
@@ -115,25 +181,9 @@ export default function AuthPage() {
         });
         
         if (response.data.success) {
-          if (formData.role === 'owner') {
-            localStorage.setItem('tempServiceType', formData.serviceType);
-          }
-          
-          const loginResponse = await authAPI.login({
-            email: formData.email,
-            password: formData.password,
-          });
-          
-          if (loginResponse.data.success) {
-            localStorage.setItem('token', loginResponse.data.user.token);
-            localStorage.setItem('user', JSON.stringify(loginResponse.data.user));
-            
-            if (loginResponse.data.user.role === 'owner' || loginResponse.data.user.role === 'admin') {
-              router.push('/admin');
-            } else {
-              router.push('/');
-            }
-          }
+          setOtpStep(true);
+          setLoading(false);
+          return;
         }
       }
     } catch (err: any) {
@@ -376,15 +426,86 @@ export default function AuthPage() {
               </div>
             )}
 
-            <div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary-500 hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
-              >
-                {loading ? 'Processing...' : isLogin ? 'Sign in' : 'Register'}
-              </button>
-            </div>
+            {!isLogin && otpStep && (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Choose OTP Method
+                  </label>
+                  <div className="flex gap-4">
+                    <label className="flex items-center">
+                      <input
+                        type="radio"
+                        value="email"
+                        checked={otpMethod === 'email'}
+                        onChange={(e) => setOtpMethod(e.target.value as 'email')}
+                        className="mr-2"
+                      />
+                      Email
+                    </label>
+                    <label className="flex items-center">
+                      <input
+                        type="radio"
+                        value="phone"
+                        checked={otpMethod === 'phone'}
+                        onChange={(e) => setOtpMethod(e.target.value as 'phone')}
+                        className="mr-2"
+                      />
+                      Phone
+                    </label>
+                  </div>
+                </div>
+
+                {!otpSent ? (
+                  <button
+                    type="button"
+                    onClick={handleSendOtp}
+                    disabled={loading}
+                    className="w-full py-2 px-4 bg-primary-500 text-white rounded-md hover:bg-primary-600 disabled:opacity-50"
+                  >
+                    {loading ? 'Sending...' : 'Send OTP'}
+                  </button>
+                ) : (
+                  <div className="space-y-3">
+                    <input
+                      type="text"
+                      placeholder="Enter 6-digit OTP"
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value)}
+                      maxLength={6}
+                      className="w-full px-3 py-2 border rounded-md"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyOtp}
+                      disabled={loading || otp.length !== 6}
+                      className="w-full py-2 px-4 bg-primary-500 text-white rounded-md hover:bg-primary-600 disabled:opacity-50"
+                    >
+                      {loading ? 'Verifying...' : 'Verify OTP'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOtpStep(false); setOtpSent(false); setOtp(''); }}
+                      className="w-full py-2 px-4 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300"
+                    >
+                      Back
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(isLogin || !otpStep) && (
+              <div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary-500 hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+                >
+                  {loading ? 'Processing...' : isLogin ? 'Sign in' : 'Continue to OTP'}
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>

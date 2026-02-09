@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { authAPI } from '@/lib/api';
+import { supabase } from '@/lib/supabaseClient';
 
 interface User {
   role: string;
@@ -28,35 +29,72 @@ export default function NavHeader({ currentPage: propCurrentPage }: NavHeaderPro
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const profileRes = await authAPI.getProfile();
-        const u = profileRes.data.user;
-        const storedUser = {
-          role: u.role,
-          serviceType: u.serviceType,
-          isVerified: !!u.isVerified,
-          email: u.email
-        };
-        setUser(storedUser);
-        localStorage.setItem('user', JSON.stringify(storedUser));
-      } catch (_) {
-        const token = localStorage.getItem('token');
-        if (token) {
-          try {
-            const storedUserRaw = localStorage.getItem('user');
-            if (storedUserRaw) {
-              setUser(JSON.parse(storedUserRaw));
-            }
-          } catch (e) {
-            console.error('Error parsing user data', e);
-          }
-        } else {
+    // Check initial auth state
+    const checkAuthState = () => {
+      const token = localStorage.getItem('token');
+      const storedUserRaw = localStorage.getItem('user');
+      
+      if (token && storedUserRaw) {
+        try {
+          setUser(JSON.parse(storedUserRaw));
+        } catch (e) {
+          console.error('Error parsing user data', e);
+          setUser(null);
+        }
+      } else {
+        setUser(null);
+      }
+    };
+
+    checkAuthState();
+
+    // Listen for Supabase auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (event === 'SIGNED_IN' && session) {
+          const userData = {
+            role: session.user.user_metadata?.role || 'student',
+            serviceType: session.user.user_metadata?.serviceType,
+            isVerified: session.user.user_metadata?.is_verified || false,
+            email: session.user.email
+          };
+          setUser(userData);
+        } else if (event === 'SIGNED_OUT') {
           setUser(null);
         }
       }
-    })();
+    );
+
+    // Listen for storage changes (when user logs in/out in another tab)
+    const handleStorageChange = () => {
+      checkAuthState();
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener('storage', handleStorageChange);
+    };
   }, []);
+
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut();
+      await authAPI.logout();
+    } catch (e) {
+      console.error('Logout error:', e);
+    }
+    
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    document.cookie = 'sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = 'sb-refresh-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    
+    setUser(null);
+    window.location.href = '/';
+  };
 
   const navItems = [
     { name: 'Home', href: '/' },
@@ -107,16 +145,7 @@ export default function NavHeader({ currentPage: propCurrentPage }: NavHeaderPro
                     </Link>
                   )}
                   <button
-                    onClick={async () => {
-                      try {
-                        await authAPI.logout();
-                      } catch (e) {
-                        // ignore and proceed with local cleanup
-                      }
-                      localStorage.removeItem('token');
-                      localStorage.removeItem('user');
-                      window.location.href = '/';
-                    }}
+                    onClick={handleLogout}
                     className="bg-red-500 text-white px-4 py-2 rounded-lg font-medium hover:bg-red-600 transition shadow-sm"
                   >
                     Logout
@@ -179,15 +208,8 @@ export default function NavHeader({ currentPage: propCurrentPage }: NavHeaderPro
                   </Link>
                 )}
                 <button
-                  onClick={async () => {
-                    try {
-                      await authAPI.logout();
-                    } catch (e) {
-                      // ignore and proceed with local cleanup
-                    }
-                    localStorage.removeItem('token');
-                    localStorage.removeItem('user');
-                    window.location.href = '/';
+                  onClick={() => {
+                    handleLogout();
                     setIsMenuOpen(false);
                   }}
                   className="w-full bg-red-500 text-white text-center py-3 rounded-lg font-medium hover:bg-red-600 transition-colors shadow-sm"

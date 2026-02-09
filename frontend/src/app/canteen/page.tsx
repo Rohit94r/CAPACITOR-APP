@@ -168,28 +168,28 @@ export default function CanteenPage() {
       order_id: orderData.id,
       handler: async (response: any) => {
         try {
-          // Payment successful, create order
-          const { data: canteen } = await supabase
-            .from('canteens')
-            .select('id')
-            .eq('name', selectedCanteen)
-            .single();
-
-          const orderResponse = await fetch('/api/canteen/orders', {
+          const userData = JSON.parse(localStorage.getItem('user') || '{}');
+          const userName = userData.name || user.email?.split('@')[0] || 'Student';
+          const userPhone = userData.phone || '';
+          
+          const placeOrderResponse = await fetch('/api/canteen/place-order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              user_id: user.id,
-              canteen_id: canteen?.id,
-              items: cart,
-              total_price: getTotalPrice(),
-              payment_id: response.razorpay_payment_id
+              studentName: userName,
+              studentPhone: userPhone,
+              canteenName: selectedCanteen,
+              items: cart.map(item => ({ name: item.name, qty: item.quantity, price: item.price })),
+              totalAmount: getTotalPrice(),
+              paymentId: response.razorpay_payment_id
             })
           });
 
-          if (orderResponse.ok) {
+          const orderData = await placeOrderResponse.json();
+          
+          if (orderData.success) {
             setCart([]);
-            alert('🎉 Order placed successfully! WhatsApp notification sent to canteen. You will receive confirmation shortly.');
+            alert('Order placed. Please collect after 5 minutes.');
           } else {
             throw new Error('Failed to create order');
           }

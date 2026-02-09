@@ -39,9 +39,10 @@ export default function CommunityPage() {
   const [userLikes, setUserLikes] = useState<{ [key: string]: boolean }>({});
   const [isVerified, setIsVerified] = useState(false);
   const [checkingVerification, setCheckingVerification] = useState(true);
-  const [verificationForm, setVerificationForm] = useState({ name: '', collegeEmail: '' });
+  const [verificationForm, setVerificationForm] = useState({ name: '', collegeId: '', collegeEmail: '', otp: '' });
   const [verificationError, setVerificationError] = useState('');
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
 
   const [skills, setSkills] = useState<Skill[]>([]);
   const [skillsInput, setSkillsInput] = useState('');
@@ -70,6 +71,12 @@ export default function CommunityPage() {
   }, []);
 
   const fetchPosts = useCallback(async () => {
+    if (!isVerified) {
+      setPosts([]);
+      setLoading(false);
+      return;
+    }
+    
     try {
       const response = await communityAPI.getPosts();
       const { data: { session } } = await supabase.auth.getSession();
@@ -97,7 +104,7 @@ export default function CommunityPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isVerified]);
 
   useEffect(() => {
     checkVerificationStatus();
@@ -277,59 +284,143 @@ export default function CommunityPage() {
 
           {!isVerified && (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-              <h3 className="text-lg font-semibold text-yellow-800 mb-3">Verification Required</h3>
-              <form onSubmit={(e) => {
+              <h3 className="text-lg font-semibold text-yellow-800 mb-3">Community Verification Required</h3>
+              <p className="text-sm text-yellow-700 mb-4">To access community features, verify with your college email and ID</p>
+              <form onSubmit={async (e) => {
                 e.preventDefault();
                 setVerificationError('');
-                setSubmitLoading(true);
-                if (!verificationForm.name || !verificationForm.collegeEmail) {
-                  setVerificationError('All fields are required');
-                  setSubmitLoading(false);
-                  return;
+                
+                if (!otpSent) {
+                  setSubmitLoading(true);
+                  if (!verificationForm.name || !verificationForm.collegeId || !verificationForm.collegeEmail) {
+                    setVerificationError('All fields are required');
+                    setSubmitLoading(false);
+                    return;
+                  }
+                  
+                  try {
+                    const { data: { session } } = await supabase.auth.getSession();
+                    const response = await fetch('/api/auth/verify-otp', {
+                      method: 'POST',
+                      headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session?.access_token}`
+                      },
+                      body: JSON.stringify({
+                        action: 'send',
+                        name: verificationForm.name,
+                        collegeId: verificationForm.collegeId,
+                        collegeEmail: verificationForm.collegeEmail,
+                      }),
+                    });
+                    
+                    const data = await response.json();
+                    if (data.success) {
+                      setOtpSent(true);
+                      setVerificationError('');
+                    } else {
+                      setVerificationError(data.message);
+                    }
+                  } catch (error) {
+                    setVerificationError('Failed to send OTP');
+                  } finally {
+                    setSubmitLoading(false);
+                  }
+                } else {
+                  setSubmitLoading(true);
+                  if (!verificationForm.otp || verificationForm.otp.length !== 6) {
+                    setVerificationError('Enter valid 6-digit OTP');
+                    setSubmitLoading(false);
+                    return;
+                  }
+                  
+                  try {
+                    const { data: { session } } = await supabase.auth.getSession();
+                    const response = await fetch('/api/auth/verify-otp', {
+                      method: 'POST',
+                      headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session?.access_token}`
+                      },
+                      body: JSON.stringify({
+                        action: 'verify',
+                        collegeEmail: verificationForm.collegeEmail,
+                        otp: verificationForm.otp,
+                      }),
+                    });
+                    
+                    const data = await response.json();
+                    if (data.success) {
+                      setIsVerified(true);
+                      fetchPosts();
+                    } else {
+                      setVerificationError(data.message);
+                    }
+                  } catch (error) {
+                    setVerificationError('Verification failed');
+                  } finally {
+                    setSubmitLoading(false);
+                  }
                 }
-                const domain = '@atharvacoe.ac.in';
-                if (!verificationForm.collegeEmail.toLowerCase().endsWith(domain)) {
-                  setVerificationError(`Email must end with ${domain}`);
-                  setSubmitLoading(false);
-                  return;
-                }
-                authAPI.updateProfile({
-                  name: verificationForm.name,
-                  collegeEmail: verificationForm.collegeEmail,
-                  isVerified: true
-                }).then(() => {
-                  setIsVerified(true);
-                  fetchPosts();
-                }).catch((error) => {
-                  setVerificationError('Verification failed');
-                }).finally(() => {
-                  setSubmitLoading(false);
-                });
-              }} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  placeholder="Full Name"
-                  className="border rounded-lg px-3 py-2"
-                  value={verificationForm.name}
-                  onChange={(e) => setVerificationForm({ ...verificationForm, name: e.target.value })}
-                  required
-                />
-                <input
-                  type="email"
-                  placeholder="College Email (name@atharvacoe.ac.in)"
-                  className="border rounded-lg px-3 py-2"
-                  value={verificationForm.collegeEmail}
-                  onChange={(e) => setVerificationForm({ ...verificationForm, collegeEmail: e.target.value })}
-                  required
-                />
-                <div className="sm:col-span-2 flex items-center gap-3">
+              }} className="space-y-3">
+                {!otpSent ? (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="Full Name"
+                      className="w-full border rounded-lg px-3 py-2"
+                      value={verificationForm.name}
+                      onChange={(e) => setVerificationForm({ ...verificationForm, name: e.target.value })}
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="College ID No."
+                      className="w-full border rounded-lg px-3 py-2"
+                      value={verificationForm.collegeId}
+                      onChange={(e) => setVerificationForm({ ...verificationForm, collegeId: e.target.value })}
+                      required
+                    />
+                    <input
+                      type="email"
+                      placeholder="College Email (name@atharvacoe.ac.in)"
+                      className="w-full border rounded-lg px-3 py-2"
+                      value={verificationForm.collegeEmail}
+                      onChange={(e) => setVerificationForm({ ...verificationForm, collegeEmail: e.target.value })}
+                      required
+                    />
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-green-700">OTP sent to {verificationForm.collegeEmail}</p>
+                    <input
+                      type="text"
+                      placeholder="Enter 6-digit OTP"
+                      maxLength={6}
+                      className="w-full border rounded-lg px-3 py-2"
+                      value={verificationForm.otp}
+                      onChange={(e) => setVerificationForm({ ...verificationForm, otp: e.target.value })}
+                      required
+                    />
+                  </>
+                )}
+                <div className="flex items-center gap-3">
                   <button
                     type="submit"
                     disabled={submitLoading}
                     className="bg-primary-600 hover:bg-primary-700 text-white font-semibold px-4 py-2 rounded-lg disabled:opacity-60"
                   >
-                    {submitLoading ? 'Verifying...' : 'Verify & Access Community'}
+                    {submitLoading ? 'Processing...' : otpSent ? 'Verify OTP' : 'Send OTP'}
                   </button>
+                  {otpSent && (
+                    <button
+                      type="button"
+                      onClick={() => { setOtpSent(false); setVerificationForm({ ...verificationForm, otp: '' }); }}
+                      className="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg"
+                    >
+                      Back
+                    </button>
+                  )}
                   {verificationError && <span className="text-red-600 text-sm">{verificationError}</span>}
                 </div>
               </form>
@@ -338,7 +429,15 @@ export default function CommunityPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
+              {!isVerified ? (
+                <div className="bg-white rounded-lg p-8 border text-center">
+                  <div className="text-6xl mb-4">🔒</div>
+                  <h3 className="text-xl font-bold text-gray-900 mb-2">Verification Required</h3>
+                  <p className="text-gray-600">Complete verification above to view and interact with community posts</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between mb-4">
                 <div className="flex gap-2">
                   {(['all', 'discussion', 'lost', 'sell', 'project'] as const).map((tab) => (
                     <button
@@ -486,6 +585,8 @@ export default function CommunityPage() {
                   ))
                 )}
               </div>
+            </>
+            )}
             </div>
 
             <aside>

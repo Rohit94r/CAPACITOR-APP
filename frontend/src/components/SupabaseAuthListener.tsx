@@ -12,6 +12,10 @@ export default function SupabaseAuthListener() {
         const session = sessionData?.session;
         if (session) {
           localStorage.setItem('token', session.access_token || '');
+          // Set cookies for middleware
+          document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=2592000`;
+          document.cookie = `sb-refresh-token=${session.refresh_token}; path=/; max-age=2592000`;
+          
           const user = {
             id: session.user.id,
             email: session.user.email,
@@ -35,6 +39,10 @@ export default function SupabaseAuthListener() {
           if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
             if (session) {
               localStorage.setItem('token', session.access_token || '');
+              // Set cookies for middleware
+              document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=2592000`;
+              document.cookie = `sb-refresh-token=${session.refresh_token}; path=/; max-age=2592000`;
+              
               const user = {
                 id: session.user.id,
                 email: session.user.email,
@@ -47,6 +55,10 @@ export default function SupabaseAuthListener() {
           } else if (event === 'SIGNED_OUT') {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
+            // Clear cookies
+            document.cookie = 'sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+            document.cookie = 'sb-refresh-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+            document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
           }
         } catch (e: any) {
           if (e?.name !== 'AbortError') {
