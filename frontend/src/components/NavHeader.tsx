@@ -144,12 +144,9 @@ export default function NavHeader({ currentPage: propCurrentPage }: NavHeaderPro
                       Admin Dashboard
                     </Link>
                   )}
-                  <button
-                    onClick={handleLogout}
-                    className="bg-red-500 text-white px-4 py-2 rounded-lg font-medium hover:bg-red-600 transition shadow-sm"
-                  >
-                    Logout
-                  </button>
+                  <Link href="/profile" className="bg-white text-primary-600 px-4 py-2 rounded-lg font-medium hover:bg-white/90 transition shadow-sm">
+                    Profile
+                  </Link>
                 </>
               ) : (
                 <Link href="/auth" className="bg-white text-primary-600 px-4 py-2 rounded-lg font-medium hover:bg-white/90 transition shadow-sm">
@@ -207,15 +204,13 @@ export default function NavHeader({ currentPage: propCurrentPage }: NavHeaderPro
                     Admin Dashboard
                   </Link>
                 )}
-                <button
-                  onClick={() => {
-                    handleLogout();
-                    setIsMenuOpen(false);
-                  }}
-                  className="w-full bg-red-500 text-white text-center py-3 rounded-lg font-medium hover:bg-red-600 transition-colors shadow-sm"
+                <Link
+                  href="/profile"
+                  className="block w-full bg-primary-600 text-white text-center py-3 rounded-lg font-medium hover:bg-primary-700 active:bg-primary-800 transition-colors shadow-sm"
+                  onClick={() => setIsMenuOpen(false)}
                 >
-                  Logout
-                </button>
+                  My Profile
+                </Link>
               </div>
             ) : (
               <Link

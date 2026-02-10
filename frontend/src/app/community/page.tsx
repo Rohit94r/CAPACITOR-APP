@@ -50,21 +50,36 @@ export default function CommunityPage() {
 
   const checkVerificationStatus = useCallback(async () => {
     try {
-      const response = await authAPI.getProfile();
-      if (response.data?.user?.isVerified) {
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
+      console.log('Checking verification for user:', user?.id);
+      
+      if (!user) {
+        console.log('No user found');
+        setIsVerified(false);
+        setCheckingVerification(false);
+        return;
+      }
+
+      // Call API to check verification
+      const response = await fetch('/api/auth/check-verification', {
+        headers: { 'Authorization': `Bearer ${session?.access_token}` }
+      });
+      
+      const result = await response.json();
+      console.log('Verification result:', result);
+
+      if (result.isVerified === true) {
+        console.log('User IS VERIFIED - showing community');
         setIsVerified(true);
-        const rawSkills = response.data.user.skills || [];
-        const parsedSkills: Skill[] = rawSkills.map((s: any) => {
-          if (typeof s === 'string') {
-            const [name, level] = s.split('|');
-            return { name: name?.trim() || '', level: (level?.trim() || 'Intermediate') as any, endorsements: 0 };
-          }
-          return { name: s.name || '', level: s.level || 'Intermediate', endorsements: s.endorsements || 0 };
-        });
-        setSkills(parsedSkills);
+        setSkills(result.skills || []);
+      } else {
+        console.log('User NOT verified - showing form');
+        setIsVerified(false);
       }
     } catch (error) {
       console.error('Verification check failed:', error);
+      setIsVerified(false);
     } finally {
       setCheckingVerification(false);
     }
@@ -81,17 +96,32 @@ export default function CommunityPage() {
       const response = await communityAPI.getPosts();
       const { data: { session } } = await supabase.auth.getSession();
       
-      const transformedPosts = response.data.data.map((post: any) => ({
-        _id: post.id,
-        title: post.content.substring(0, 30) + '...',
-        content: post.content,
-        postType: post.content.startsWith('🚀 Project Friday:') ? 'project' : post.type,
-        image_url: post.image_url,
-        author: { name: post.profiles?.name || 'Unknown', email: 'dummy@example.com' },
-        likes: [],
-        comments: [],
-        college: 'Atharva College of Engineering',
-        createdAt: post.created_at,
+      const transformedPosts = await Promise.all(response.data.data.map(async (post: any) => {
+        // Fetch likes and comments for each post
+        const detailRes = await fetch(`/api/community?postId=${post.id}`, {
+          headers: { 'Authorization': `Bearer ${session?.access_token}` }
+        });
+        const details = detailRes.ok ? await detailRes.json() : { likes: 0, userLiked: false, comments: [] };
+        
+        // Update userLikes state
+        setUserLikes(prev => ({ ...prev, [post.id]: details.userLiked }));
+        
+        return {
+          _id: post.id,
+          title: post.content.substring(0, 30) + '...',
+          content: post.content,
+          postType: post.content.startsWith('🚀 Project Friday:') ? 'project' : post.type,
+          image_url: post.image_url,
+          author: { name: post.profiles?.name || 'Unknown', email: 'dummy@example.com' },
+          likes: Array(details.likes || 0).fill('user'),
+          comments: (details.comments || []).map((c: any) => ({
+            user: { name: c.user_name || 'Anonymous' },
+            text: c.comment,
+            createdAt: c.created_at,
+          })),
+          college: 'Atharva College of Engineering',
+          createdAt: post.created_at,
+        };
       }));
       
       transformedPosts.sort((a: any, b: any) => {
@@ -108,8 +138,13 @@ export default function CommunityPage() {
 
   useEffect(() => {
     checkVerificationStatus();
-    fetchPosts();
-  }, [checkVerificationStatus, fetchPosts]);
+  }, [checkVerificationStatus]);
+
+  useEffect(() => {
+    if (isVerified) {
+      fetchPosts();
+    }
+  }, [isVerified, fetchPosts]);
 
   const handleLike = useCallback(async (postId: string) => {
     if (!isVerified) return;
@@ -351,8 +386,11 @@ export default function CommunityPage() {
                     
                     const data = await response.json();
                     if (data.success) {
+                      console.log('Verification successful - showing community');
                       setIsVerified(true);
-                      fetchPosts();
+                      setOtpSent(false);
+                      setVerificationForm({ name: '', collegeId: '', collegeEmail: '', otp: '' });
+                      setVerificationError('');
                     } else {
                       setVerificationError(data.message);
                     }

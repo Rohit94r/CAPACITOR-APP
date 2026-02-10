@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
-import { supabase } from '@/lib/supabaseClient';
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
 
 const verificationStore = new Map<string, { otp: string; expires: number; name: string; collegeId: string; email: string }>();
 
@@ -76,12 +81,31 @@ export async function POST(request: NextRequest) {
         const { data: { user } } = await supabase.auth.getUser(token);
         
         if (user) {
-          await supabase.from('profiles').update({
-            name: stored.name,
-            college_email: stored.email,
-            college_id: stored.collegeId,
-            is_verified: true,
-          }).eq('id', user.id);
+          console.log('Updating profile for user:', user.id);
+          
+          // Use RPC function to bypass RLS
+          const { data: rpcData, error: rpcError } = await supabase.rpc('update_user_verification', {
+            p_user_id: user.id,
+            p_name: stored.name,
+            p_college_email: stored.email,
+            p_college_id: stored.collegeId
+          });
+
+          console.log('RPC update result:', { data: rpcData, error: rpcError });
+          
+          if (rpcError) {
+            console.error('Failed to update profile:', rpcError);
+            return NextResponse.json({ success: false, message: 'Failed to update profile: ' + rpcError.message }, { status: 500 });
+          }
+          
+          // Verify the update
+          const { data: verifyData } = await supabase
+            .from('profiles')
+            .select('is_verified, college_email')
+            .eq('id', user.id)
+            .single();
+          
+          console.log('Verification check after update:', verifyData);
         }
       }
 
