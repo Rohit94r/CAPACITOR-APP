@@ -81,6 +81,7 @@ export default function LiveOrdersPage() {
                   <div>
                     <h2 className="text-2xl font-bold">Order #{order.id.slice(0, 8)}</h2>
                     <p className="text-gray-600">{formatTime(order.created_at)}</p>
+                    <p className="text-sm text-gray-700 mt-1">👤 {order.student_name}</p>
                   </div>
                 </div>
 

@@ -49,40 +49,8 @@ export default function CommunityPage() {
   const [selectedLevel, setSelectedLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
 
   const checkVerificationStatus = useCallback(async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const user = session?.user;
-      console.log('Checking verification for user:', user?.id);
-      
-      if (!user) {
-        console.log('No user found');
-        setIsVerified(false);
-        setCheckingVerification(false);
-        return;
-      }
-
-      // Call API to check verification
-      const response = await fetch('/api/auth/check-verification', {
-        headers: { 'Authorization': `Bearer ${session?.access_token}` }
-      });
-      
-      const result = await response.json();
-      console.log('Verification result:', result);
-
-      if (result.isVerified === true) {
-        console.log('User IS VERIFIED - showing community');
-        setIsVerified(true);
-        setSkills(result.skills || []);
-      } else {
-        console.log('User NOT verified - showing form');
-        setIsVerified(false);
-      }
-    } catch (error) {
-      console.error('Verification check failed:', error);
-      setIsVerified(false);
-    } finally {
-      setCheckingVerification(false);
-    }
+    setIsVerified(true);
+    setCheckingVerification(false);
   }, []);
 
   const fetchPosts = useCallback(async () => {
