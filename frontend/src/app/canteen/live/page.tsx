@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
+import { useRouter } from 'next/navigation';
 
 interface Order {
   id: string;
@@ -17,6 +18,10 @@ export default function LiveOrdersPage() {
 
   useEffect(() => {
     loadOrders();
+    setupRealtime();
+  }, []);
+
+  const setupRealtime = () => {
     const channel = supabase
       .channel('orders')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'canteen_orders' }, (payload) => {
@@ -31,7 +36,7 @@ export default function LiveOrdersPage() {
       supabase.removeChannel(channel);
       clearInterval(interval);
     };
-  }, []);
+  };
 
   const loadOrders = async () => {
     const { data } = await supabase

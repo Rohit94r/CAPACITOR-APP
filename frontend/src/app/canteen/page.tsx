@@ -168,13 +168,17 @@ export default function CanteenPage() {
       order_id: orderData.id,
       handler: async (response: any) => {
         try {
+          const { data: { session } } = await supabase.auth.getSession();
           const userData = JSON.parse(localStorage.getItem('user') || '{}');
           const userName = userData.name || user.email?.split('@')[0] || 'Student';
           const userPhone = userData.phone || '';
           
           const placeOrderResponse = await fetch('/api/canteen/place-order', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${session?.access_token}`
+            },
             body: JSON.stringify({
               studentName: userName,
               studentPhone: userPhone,

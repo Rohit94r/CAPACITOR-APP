@@ -41,8 +41,10 @@ export default function ProfilePage() {
       const { data } = await supabase
         .from('canteen_orders')
         .select('*')
+        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       
+      console.log('User orders:', data);
       setOrders(data || []);
     } catch (error) {
       console.error('Error loading orders:', error);

@@ -11,9 +11,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { studentName, studentPhone, canteenName, items, totalAmount, paymentId } = body;
 
-    console.log('Saving order:', { studentName, canteenName, items, totalAmount, paymentId });
+    const authHeader = request.headers.get('authorization');
+    const token = authHeader?.replace('Bearer ', '');
+    let userId = null;
+
+    if (token) {
+      const { data: { user } } = await supabase.auth.getUser(token);
+      userId = user?.id;
+    }
+
+    console.log('Saving order:', { studentName, canteenName, items, totalAmount, paymentId, userId });
 
     const { data, error } = await supabase.from('canteen_orders').insert({
+      user_id: userId,
       student_name: studentName,
       student_phone: studentPhone || '',
       canteen_name: canteenName,
