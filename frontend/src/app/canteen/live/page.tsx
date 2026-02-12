@@ -25,7 +25,12 @@ export default function LiveOrdersPage() {
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    const interval = setInterval(loadOrders, 3000);
+
+    return () => { 
+      supabase.removeChannel(channel);
+      clearInterval(interval);
+    };
   }, []);
 
   const loadOrders = async () => {
@@ -86,10 +91,8 @@ export default function LiveOrdersPage() {
                   ₹{order.total_amount} PAID
                 </div>
 
-                <div className={`text-xl font-bold p-4 rounded-lg text-center ${
-                  isReady ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                }`}>
-                  {isReady ? '✅ Go & Collect' : '⏱️ Collect after 5 minutes'}
+                <div className="text-xl font-bold p-4 rounded-lg text-center bg-green-100 text-green-800">
+                  ✅ Collect Your Order
                 </div>
               </div>
             );

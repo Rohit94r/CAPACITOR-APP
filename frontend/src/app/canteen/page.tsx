@@ -189,7 +189,7 @@ export default function CanteenPage() {
           
           if (orderData.success) {
             setCart([]);
-            alert('Order placed. Please collect after 5 minutes.');
+            alert('✅ Order Confirmed!\n\nYour order has been placed successfully.\nPlease collect after 5 minutes.\n\nPayment ID: ' + response.razorpay_payment_id);
           } else {
             throw new Error('Failed to create order');
           }

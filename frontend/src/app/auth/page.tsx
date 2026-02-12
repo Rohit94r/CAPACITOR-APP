@@ -182,6 +182,7 @@ export default function AuthPage() {
         
         if (response.data.success) {
           setOtpStep(true);
+          await handleSendOtp();
           setLoading(false);
           return;
         }
@@ -428,70 +429,31 @@ export default function AuthPage() {
 
             {!isLogin && otpStep && (
               <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Choose OTP Method
-                  </label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center">
-                      <input
-                        type="radio"
-                        value="email"
-                        checked={otpMethod === 'email'}
-                        onChange={(e) => setOtpMethod(e.target.value as 'email')}
-                        className="mr-2"
-                      />
-                      Email
-                    </label>
-                    <label className="flex items-center">
-                      <input
-                        type="radio"
-                        value="phone"
-                        checked={otpMethod === 'phone'}
-                        onChange={(e) => setOtpMethod(e.target.value as 'phone')}
-                        className="mr-2"
-                      />
-                      Phone
-                    </label>
-                  </div>
-                </div>
-
-                {!otpSent ? (
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    placeholder="Enter 6-digit OTP sent to your email"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    maxLength={6}
+                    className="w-full px-3 py-2 border rounded-md"
+                  />
                   <button
                     type="button"
-                    onClick={handleSendOtp}
-                    disabled={loading}
+                    onClick={handleVerifyOtp}
+                    disabled={loading || otp.length !== 6}
                     className="w-full py-2 px-4 bg-primary-500 text-white rounded-md hover:bg-primary-600 disabled:opacity-50"
                   >
-                    {loading ? 'Sending...' : 'Send OTP'}
+                    {loading ? 'Verifying...' : 'Verify OTP'}
                   </button>
-                ) : (
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      placeholder="Enter 6-digit OTP"
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value)}
-                      maxLength={6}
-                      className="w-full px-3 py-2 border rounded-md"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleVerifyOtp}
-                      disabled={loading || otp.length !== 6}
-                      className="w-full py-2 px-4 bg-primary-500 text-white rounded-md hover:bg-primary-600 disabled:opacity-50"
-                    >
-                      {loading ? 'Verifying...' : 'Verify OTP'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setOtpStep(false); setOtpSent(false); setOtp(''); }}
-                      className="w-full py-2 px-4 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300"
-                    >
-                      Back
-                    </button>
-                  </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => { setOtpStep(false); setOtpSent(false); setOtp(''); }}
+                    className="w-full py-2 px-4 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300"
+                  >
+                    Back
+                  </button>
+                </div>
               </div>
             )}
 
