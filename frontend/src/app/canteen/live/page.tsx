@@ -37,8 +37,8 @@ export default function LiveOrdersPage() {
     const { data } = await supabase
       .from('canteen_orders')
       .select('*')
-      .order('created_at', { ascending: false })
-      .limit(20);
+      .gte('created_at', new Date(Date.now() - 15 * 60 * 1000).toISOString())
+      .order('created_at', { ascending: false });
     if (data) setOrders(data);
   };
 
