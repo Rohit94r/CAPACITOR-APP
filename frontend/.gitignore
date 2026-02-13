@@ -1,1 +1,19 @@
 .vercel
+
+# Capacitor
+android/app/build/
+android/app/release/
+android/.gradle/
+android/build/
+android/local.properties
+android/.idea/
+ios/App/Pods/
+ios/App/build/
+ios/App/App.xcworkspace/xcuserdata/
+*.keystore
+keystore.properties
+
+# Next.js
+.next/
+out/
+node_modules/

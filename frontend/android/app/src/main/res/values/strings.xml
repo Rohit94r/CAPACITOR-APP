@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Roomezes</string>
+    <string name="title_activity_main">Roomezes</string>
+    <string name="package_name">com.roomezes.app</string>
+    <string name="custom_url_scheme">com.roomezes.app</string>
+</resources>

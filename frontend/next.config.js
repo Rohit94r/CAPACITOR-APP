@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'export',
+  trailingSlash: true,
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -8,7 +10,8 @@ const nextConfig = {
   },
   images: {
     unoptimized: true
-  }
+  },
+  distDir: 'out'
 }
 
 module.exports = nextConfig
